@@ -50,9 +50,16 @@ public static class PlatformServices
     /// <summary>
     /// Registre de consommation (plafonds et tableau des coûts) : en mémoire par défaut (développement, tests) ;
     /// Firestore sur Google Cloud ; PostgreSQL sur un serveur classique. Les deux derniers survivent aux redémarrages.
+    /// Enregistre aussi la conversion des coûts en euros.
     /// </summary>
     public static IServiceCollection AddUsageLedger(this IServiceCollection services, IConfiguration config)
     {
+        // Affichage en euros : taux de référence BCE (valeur d'un dollar), daté. Les montants restent stockés en USD.
+        var rate = config.GetValue<decimal?>("FinOps:UsdToEur")
+            ?? throw new InvalidOperationException("FinOps:UsdToEur est obligatoire (valeur d'un dollar en euros).");
+        DateOnly? rateDate = config["FinOps:UsdToEurDate"] is { Length: > 0 } rd ? DateOnly.Parse(rd, System.Globalization.CultureInfo.InvariantCulture) : null;
+        services.AddSingleton(EuroConversion.Create(rate, rateDate));
+
         var kind = config["FinOps:Ledger"] is { Length: > 0 } k ? k : "InMemory";
         switch (kind.ToLowerInvariant())
         {

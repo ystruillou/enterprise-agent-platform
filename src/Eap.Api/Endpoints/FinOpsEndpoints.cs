@@ -16,7 +16,7 @@ public static class FinOpsEndpoints
         return app;
     }
 
-    private static async Task<IResult> UsageAsync(HttpContext http, IUsageLedger ledger, TimeProvider time,
+    private static async Task<IResult> UsageAsync(HttpContext http, IUsageLedger ledger, EuroConversion euro, TimeProvider time,
         DateOnly? day, string? scope, CancellationToken ct)
     {
         var caller = http.Caller();
@@ -37,6 +37,6 @@ public static class FinOpsEndpoints
         var lines = all.Value
             ? await ledger.SummarizeAsync(d, ct)
             : await ledger.SummarizeForUserAsync(d, caller.UserId, ct);
-        return Results.Ok(UsageReport.From(d, all.Value ? UsageReport.AllUsers : UsageReport.CurrentUser, lines));
+        return Results.Ok(UsageReport.From(d, all.Value ? UsageReport.AllUsers : UsageReport.CurrentUser, lines, euro));
     }
 }

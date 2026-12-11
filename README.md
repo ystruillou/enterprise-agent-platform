@@ -133,7 +133,7 @@ Le [tutoriel](docs/TUTORIEL.md) explique le fonctionnement pas à pas.
 Prérequis : SDK .NET 10.
 
 ```bash
-dotnet test                          # 127 tests, aucun appel payant
+dotnet test                          # 131 tests, aucun appel payant
 dotnet run --project src/Eap.Api     # http://localhost:5xxx
 ```
 
@@ -157,7 +157,7 @@ Pour comparer les fournisseurs sur un même agent, forcez-en un :
 |---|---|---|
 | GET | `/agents` | Registre des agents (sans les prompts) |
 | POST | `/agents/{id}/chat` | `{ "message": "..." }` → réponse, sources, trace, tokens, coût |
-| GET | `/finops/usage?day=AAAA-MM-JJ&scope=me\|all` | Consommation du jour : la sienne (`me`) ; celle de tous (`all`, administrateurs) |
+| GET | `/finops/usage?day=AAAA-MM-JJ&scope=me\|all` | Consommation du jour, en euros et en dollars : la sienne (`me`) ; celle de tous (`all`, administrateurs) |
 | GET | `/me` | Utilisateur connecté |
 | POST | `/auth/login`, `/auth/logout` | Connexion par identifiant et mot de passe (mode `Local` seulement) |
 | GET | `/health` | Sonde de disponibilité (ouverte) |

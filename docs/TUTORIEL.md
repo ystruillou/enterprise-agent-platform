@@ -55,14 +55,19 @@ service après-vente et un relecteur de textes promotionnels.
 
 1. Ouvrir l'adresse du service. Selon l'installation, la page demande un identifiant et un mot de passe, ou passe
    par la connexion Google.
-2. Choisir un agent dans la liste. Sa finalité s'affiche en dessous.
-3. Écrire la question, puis **Envoyer**.
+2. Choisir un assistant parmi les fiches : chacune donne sa finalité, son statut et son niveau de risque au sens de l'AI Act.
+   **Essayer l'exemple** remplit une question type.
+3. Écrire la question, puis **Envoyer** (ou Ctrl + Entrée).
 
-Sous chaque réponse, une ligne grise donne : le fournisseur et le modèle, le nombre de tokens, le coût, la durée,
+Sous chaque réponse, une ligne grise donne : le coût en euros, le fournisseur et le modèle, le nombre de tokens, la durée,
 l'identifiant de trace et les sources transmises au modèle.
 
 Le tableau **Mes coûts du jour** donne, pour la journée, le nombre de requêtes, de tokens et le coût de ses propres
 questions, par agent et par modèle. Un **administrateur** peut afficher celui de tous les utilisateurs.
+
+Les fournisseurs facturent en dollars. Le registre garde les montants en dollars ; l'affichage les convertit en euros
+au taux réglé dans `FinOps:UsdToEur` (taux de référence de la BCE, daté par `FinOps:UsdToEurDate`). Un modèle
+hébergé en privé, comme Qwen sur le serveur de démonstration, a un tarif de 0 : ses réponses sont comptées à 0,00 €.
 
 Ce qu'il faut savoir :
 - si la réponse n'est pas dans la documentation, l'agent le dit et propose de contacter un conseiller ;
@@ -91,7 +96,7 @@ Réponse (extrait, valeurs d'exemple) :
 {
   "answer": "Vous disposez de 30 jours après réception pour retourner un produit… Source : conditions-generales.md › Retours et remboursement",
   "sources": ["conditions-generales.md › Retours et remboursement"],
-  "usage": { "provider": "qwen-local", "model": "qwen4-35b-a3b-iq4", "inputTokens": 512, "outputTokens": 96, "costUsd": 0, "latencyMs": 1850 }
+  "usage": { "provider": "qwen-local", "model": "qwen4-35b-a3b-iq4", "inputTokens": 512, "outputTokens": 96, "costEur": 0, "costUsd": 0, "latencyMs": 1850 }
 }
 ```
 
@@ -234,7 +239,7 @@ Navigateur ──▶ CallerIdentityMiddleware ──▶ AgentEndpoints.ChatAsync
 
 | Couche | Rôle | Où |
 |---|---|---|
-| Présentation | Page de démonstration | `src/Eap.Api/wwwroot/index.html` |
+| Présentation | Page de démonstration : structure, styles, script | `src/Eap.Api/wwwroot` (`index.html`, `css/app.css`, `js/app.js`) |
 | Routes (contrôleurs) | Recevoir, valider, répondre ; aucune règle métier | `src/Eap.Api/Endpoints` |
 | Contrats | Forme des requêtes et des réponses de l'API | `src/Eap.Api/Contracts` |
 | Services métier | Exécution, recherche, garde-fous, coûts | `src/Eap.Core` |
