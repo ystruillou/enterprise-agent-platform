@@ -12,6 +12,7 @@ namespace Eap.Tests;
 /// <summary>Mode Local : comptes déclarés dans la configuration, connexion par mot de passe, session par cookie.</summary>
 public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    // Mot de passe temporaire d'un compte fictif : il n'existe qu'en mémoire, le temps des tests, puis est détruit.
     private static readonly string AliceHash = PasswordHasher.Hash("mot-de-passe-alice");
 
     private HttpClient LocalClient(string? admin = null) => factory
@@ -85,6 +86,7 @@ public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixt
     public async Task Each_user_sees_only_their_own_costs_and_an_admin_sees_everyone()
     {
         // Un seul serveur, deux comptes : bob est administrateur, alice non.
+        // Mot de passe temporaire d'un compte fictif : il n'existe qu'en mémoire, le temps du test, puis est détruit.
         var bobHash = PasswordHasher.Hash("mot-de-passe-bob");
         var app = factory.WithWebHostBuilder(b =>
         {
@@ -159,6 +161,7 @@ public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixt
             }
 
             Assert.Equal(HttpStatusCode.OK, await MeWith(ClientSharingKeys(keys, AliceHash)));            // même compte : accepté
+            // Mot de passe temporaire d'un compte fictif : il n'existe qu'en mémoire, le temps du test, puis est détruit.
             Assert.Equal(HttpStatusCode.Unauthorized,
                 await MeWith(ClientSharingKeys(keys, PasswordHasher.Hash("nouveau-mot-de-passe"))));      // mot de passe changé : refusé
         }

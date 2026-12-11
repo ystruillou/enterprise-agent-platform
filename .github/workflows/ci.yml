@@ -18,6 +18,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_USER: eap
+          # Mot de passe temporaire : la base n'existe que le temps du job, puis est détruite avec le conteneur.
           POSTGRES_PASSWORD: eap-test
           POSTGRES_DB: eap_test
         ports: ["5432:5432"]
@@ -44,4 +45,5 @@ jobs:
       - run: dotnet test --no-build -c Release --verbosity normal
         env:
           FIRESTORE_EMULATOR_HOST: localhost:8080
+          # Mot de passe temporaire de la base jetable ci-dessus, détruite à la fin du job.
           EAP_TEST_POSTGRES: Host=localhost;Port=5432;Database=eap_test;Username=eap;Password=eap-test
