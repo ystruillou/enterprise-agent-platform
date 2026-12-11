@@ -133,7 +133,7 @@ Le [tutoriel](docs/TUTORIEL.md) explique le fonctionnement pas à pas.
 Prérequis : SDK .NET 10.
 
 ```bash
-dotnet test                          # 136 tests, aucun appel payant
+dotnet test                          # 137 tests, aucun appel payant
 dotnet run --project src/Eap.Api     # http://localhost:5xxx
 ```
 

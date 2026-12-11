@@ -21,6 +21,9 @@ public sealed class AgentRunner(
     public static readonly ActivitySource Activity = new("Eap.Agents");
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IKnowledgeRetriever, KnownSources> _knownSources = new();
+    // Comptes plafonnés en tokens : une question à la fois par compte. Sans cela, des questions simultanées passeraient
+    // toutes le contrôle avant que la première soit enregistrée. Verrou en mémoire : valable pour une instance unique.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _cappedUsers = new();
 
     public Task<AgentReply> AskAsync(AgentManifest agent, string userId, string question, CancellationToken ct = default) =>
         AskAsync(agent, userId, question, dailyTokenLimit: null, ct);
@@ -28,6 +31,23 @@ public sealed class AgentRunner(
     /// <param name="dailyTokenLimit">Plafond de tokens par jour pour cet utilisateur, tous agents confondus (entrée + sortie).
     /// Null : pas de plafond. Vérifié avant l'appel : la dernière question acceptée peut le dépasser d'une réponse au plus.</param>
     public async Task<AgentReply> AskAsync(AgentManifest agent, string userId, string question, long? dailyTokenLimit, CancellationToken ct = default)
+    {
+        if (dailyTokenLimit is null)
+            return await AskCoreAsync(agent, userId, question, null, ct);
+
+        var gate = _cappedUsers.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await AskCoreAsync(agent, userId, question, dailyTokenLimit, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<AgentReply> AskCoreAsync(AgentManifest agent, string userId, string question, long? dailyTokenLimit, CancellationToken ct)
     {
         if (agent.Status == AgentStatus.Retired)
             throw new InvalidOperationException($"L'agent {agent.Id} est retiré du service.");
@@ -95,7 +115,9 @@ public sealed class AgentRunner(
             cost, CostEstimated: price is null, latency);
         try
         {
-            await ledger.RecordAsync(usage, ct);
+            // Pas le jeton d'annulation de la requête : le modèle a répondu, la consommation doit être comptée
+            // même si le client a coupé la connexion entre-temps (sinon les plafonds se contournent).
+            await ledger.RecordAsync(usage, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

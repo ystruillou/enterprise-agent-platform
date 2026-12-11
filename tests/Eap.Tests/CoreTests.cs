@@ -117,6 +117,20 @@ public class CoreTests
     }
 
     [Fact]
+    public async Task Simultaneous_questions_cannot_bypass_the_token_limit()
+    {
+        var (runner, ledger, sav) = CreateRunner();
+        // Dix questions lancées en même temps sur un compte plafonné : une seule passe, les autres sont refusées.
+        var attempts = Enumerable.Range(0, 10)
+            .Select(_ => Task.Run(() => runner.AskAsync(sav, "demo", "Livraison ?", dailyTokenLimit: 1)))
+            .ToList();
+        var results = await Task.WhenAll(attempts.Select(async t => { try { await t; return true; } catch (QuotaExceededException) { return false; } }));
+
+        Assert.Equal(1, results.Count(ok => ok));
+        Assert.Equal(1, (await ledger.SummarizeForUserAsync(DateOnly.FromDateTime(DateTime.UtcNow), "demo")).Sum(l => l.Requests));
+    }
+
+    [Fact]
     public async Task Runner_sends_prompt_and_context_in_a_single_system_message()
     {
         var registry = AgentRegistry.LoadFrom(AgentsRoot);
