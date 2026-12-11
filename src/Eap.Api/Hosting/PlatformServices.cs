@@ -27,7 +27,12 @@ public static class PlatformServices
 
         // Embeddings : "fake" en développement (sans clé), sinon le fournisseur déclaré dans chaque fiche.
         var embeddingOverride = config["Platform:EmbeddingProviderOverride"] is { Length: > 0 } e ? e : null;
-        services.AddSingleton(sp => new KnowledgeRetrieverFactory(sp.GetRequiredService<ChatClientFactory>(), embeddingOverride));
+        // Stratégie de recherche imposée à tous les agents. « Keyword » : aucun service d'embeddings nécessaire
+        // (serveur sans clé Google, modèle hébergé en privé).
+        RetrievalMode? retrievalOverride = config["Platform:RetrievalModeOverride"] is { Length: > 0 } r
+            ? Enum.Parse<RetrievalMode>(r, ignoreCase: true)
+            : null;
+        services.AddSingleton(sp => new KnowledgeRetrieverFactory(sp.GetRequiredService<ChatClientFactory>(), embeddingOverride, retrievalOverride));
 
         // Fournisseur forcé pour tous les agents (développement, démonstration, comparaison de modèles).
         var modelOverride = config["Platform:ProviderOverride"] is { Length: > 0 } forced

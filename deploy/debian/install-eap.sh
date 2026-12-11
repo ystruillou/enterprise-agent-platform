@@ -48,6 +48,8 @@ Auth__KeysPath=/var/lib/eap/keys
 # Pour garder le modèle de chaque fiche (Gemini…), videz ces deux lignes et renseignez les clés plus bas.
 Platform__ProviderOverride=qwen-local
 Platform__ModelOverride=qwen4-35b-a3b-iq4
+# Recherche par mots-clés : la recherche hybride des fiches demande un service d'embeddings (clé Google).
+Platform__RetrievalModeOverride=Keyword
 #QWEN_API_URL=http://nom-du-pc.tailnet.ts.net:8765
 #QWEN_API_KEY=
 #GEMINI_API_KEY=

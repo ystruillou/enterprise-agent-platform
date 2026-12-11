@@ -44,6 +44,25 @@ public class ApiTests(WebApplicationFactory<Program> factory) : IClassFixture<We
     }
 
     [Fact]
+    public async Task Keyword_retrieval_override_needs_no_embedding_service()
+    {
+        // Comme sur un serveur sans clé Google : la fiche demande une recherche hybride (embeddings Gemini).
+        var client = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+            b.UseSetting("Platform:ProviderOverride", "fake");
+            b.UseSetting("Platform:EmbeddingProviderOverride", "");
+            b.UseSetting("Providers:gemini:ApiKeyEnv", "EAP_TEST_CLE_ABSENTE");
+            b.UseSetting("Platform:RetrievalModeOverride", "Keyword");
+        }).CreateClient();
+        client.DefaultRequestHeaders.Add("X-User-Id", "test-user");
+
+        var response = await client.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Quel est le prix de la bouilloire ?" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Unknown_agent_returns_404()
     {
         var response = await Client().PostAsJsonAsync("/agents/inconnu/chat", new { message = "test" });
