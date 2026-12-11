@@ -61,8 +61,8 @@ service après-vente et un relecteur de textes promotionnels.
 Sous chaque réponse, une ligne grise donne : le fournisseur et le modèle, le nombre de tokens, le coût, la durée,
 l'identifiant de trace et les sources transmises au modèle.
 
-Un **administrateur** voit en plus le tableau **FinOps** : pour la journée, le nombre de requêtes, de tokens et le coût,
-par agent et par modèle.
+Le tableau **Mes coûts du jour** donne, pour la journée, le nombre de requêtes, de tokens et le coût de ses propres
+questions, par agent et par modèle. Un **administrateur** peut afficher celui de tous les utilisateurs.
 
 Ce qu'il faut savoir :
 - si la réponse n'est pas dans la documentation, l'agent le dit et propose de contacter un conseiller ;

@@ -69,7 +69,7 @@ y joint les fiches agents, l'envoie et l'active.
 ### 4. Comptes
 
 ```bash
-sudo eap-add-user alice --admin    # administrateur : voit le tableau des coûts
+sudo eap-add-user alice --admin    # administrateur : voit les coûts de tous les utilisateurs (chacun voit les siens)
 sudo eap-add-user bob
 ```
 

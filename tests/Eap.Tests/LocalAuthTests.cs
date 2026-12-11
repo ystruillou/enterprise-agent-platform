@@ -75,19 +75,48 @@ public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixt
 
         var chat = await client.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Prix de la bouilloire ?" });
         Assert.Equal(HttpStatusCode.OK, chat.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/finops/usage")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/finops/usage?scope=all")).StatusCode);
 
         await client.PostAsync("/auth/logout", null);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/me")).StatusCode);
     }
 
     [Fact]
-    public async Task A_declared_admin_sees_the_cost_dashboard()
+    public async Task Each_user_sees_only_their_own_costs_and_an_admin_sees_everyone()
     {
-        var client = LocalClient(admin: "alice");
-        await Login(client, "alice", "mot-de-passe-alice");
+        // Un seul serveur, deux comptes : bob est administrateur, alice non.
+        var bobHash = PasswordHasher.Hash("mot-de-passe-bob");
+        var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+            b.UseSetting("Platform:ProviderOverride", "fake");
+            b.UseSetting("Platform:EmbeddingProviderOverride", "fake");
+            b.UseSetting("Auth:Mode", "Local");
+            b.UseSetting("Auth:Users:0:Id", "alice");
+            b.UseSetting("Auth:Users:0:PasswordHash", AliceHash);
+            b.UseSetting("Auth:Users:1:Id", "bob");
+            b.UseSetting("Auth:Users:1:PasswordHash", bobHash);
+            b.UseSetting("Auth:Admins:0", "bob");
+        });
+        HttpClient Client() => app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        var alice = Client();
+        var bob = Client();
+        await Login(alice, "alice", "mot-de-passe-alice");
+        await Login(bob, "bob", "mot-de-passe-bob");
+        await bob.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Prix de la bouilloire ?" });
+        await bob.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Délai de livraison ?" });
+        await alice.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Garantie de la lampe ?" });
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/finops/usage")).StatusCode);
+        static int Requests(JsonElement report) => report.GetProperty("lines").EnumerateArray().Sum(l => l.GetProperty("requests").GetInt32());
+
+        var aliceView = await alice.GetFromJsonAsync<JsonElement>("/finops/usage");
+        Assert.Equal("me", aliceView.GetProperty("scope").GetString());
+        Assert.Equal(1, Requests(aliceView));                                       // ses requêtes, pas celles de bob
+        Assert.Equal(HttpStatusCode.Forbidden, (await alice.GetAsync("/finops/usage?scope=all")).StatusCode);
+
+        var bobAll = await bob.GetFromJsonAsync<JsonElement>("/finops/usage");      // administrateur : tous par défaut
+        Assert.Equal(("all", 3), (bobAll.GetProperty("scope").GetString(), Requests(bobAll)));
+        Assert.Equal(2, Requests(await bob.GetFromJsonAsync<JsonElement>("/finops/usage?scope=me")));
     }
 
     [Fact]

@@ -151,7 +151,7 @@ Mis en place par `infra/setup-finops-trace-evals.ps1` (idempotent), avant le dé
 | Fonction | Mise en œuvre | Droit accordé |
 |---|---|---|
 | **Administrateurs** | `Auth__Admins__N` (variables Cloud Run, hors dépôt) ; l'adresse vient du jeton IAP, donc non usurpable. Le tableau FinOps renvoie 403 aux autres | aucun |
-| **Registre de consommation** | Firestore `eap-finops` (Paris, protégé contre la suppression) : agrégats par jour × agent × modèle, compteur par jour × agent × utilisateur haché. Rétention par TTL : 7 jours (quotas), ~13 mois (FinOps) | `eap-api-runtime` : `datastore.user` |
+| **Registre de consommation** | Firestore `eap-finops` (Paris, protégé contre la suppression) : agrégats par jour × agent × modèle, par jour × agent × modèle × utilisateur haché (vue « mes coûts »), compteur par jour × agent × utilisateur haché. Rétention par TTL : 7 jours (quotas), ~13 mois (FinOps) | `eap-api-runtime` : `datastore.user` |
 | **Traces** | OTLP vers `telemetry.googleapis.com`, jeton du compte de service (aucune clé). Ni prompt ni réponse, ni message d'erreur du fournisseur | `eap-api-runtime` : `telemetry.tracesWriter` |
 | **Barrière de qualité** | `evaluate.yml` : campagne des 2 agents avec juge Claude Sonnet, appelée par le déploiement quand un agent, un jeu de test ou le cœur change. Sous le seuil d'une fiche : pas de mise en production | `github-evaluator` (fédération d'identité, main) : lecture des 2 secrets, rien d'autre |
 

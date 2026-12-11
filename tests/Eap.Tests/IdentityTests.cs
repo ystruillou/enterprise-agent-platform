@@ -168,8 +168,9 @@ public class IdentityTests(WebApplicationFactory<Program> factory) : IClassFixtu
         var client = IapClient(admin);
         client.DefaultRequestHeaders.Add(IapTokenValidator.HeaderName, Token()); // jeton d'alice@example.com
 
-        var usage = await client.GetAsync("/finops/usage");
-        Assert.Equal(expectedAdmin ? HttpStatusCode.OK : HttpStatusCode.Forbidden, usage.StatusCode);
+        var everyone = await client.GetAsync("/finops/usage?scope=all");
+        Assert.Equal(expectedAdmin ? HttpStatusCode.OK : HttpStatusCode.Forbidden, everyone.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/finops/usage?scope=me")).StatusCode); // ses propres coûts : toujours
         var me = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/me");
         Assert.Equal(expectedAdmin, me.GetProperty("isAdmin").GetBoolean());
     }

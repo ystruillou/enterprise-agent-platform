@@ -46,7 +46,8 @@
   </div>
 
   <div class="card" id="finops" hidden>
-    <strong>FinOps : consommation du jour</strong> <span id="total" class="muted"></span>
+    <strong id="usage-title">Mes coûts du jour</strong> <span id="total" class="muted"></span>
+    <select id="scope" hidden><option value="all">Tous les utilisateurs</option><option value="me">Mes requêtes</option></select>
     <table><thead><tr><th>Agent</th><th>Modèle</th><th>Requêtes</th><th>Tokens (entrée/sortie)</th><th>Coût USD</th></tr></thead><tbody id="usage"></tbody></table>
   </div>
   </div>
@@ -70,8 +71,9 @@
     if (me.authMode === 'Local') { const b = document.createElement('button'); b.id = 'logout'; b.textContent = 'Se déconnecter'; b.onclick = logout; $('who').appendChild(b); }
     isAdmin = me.isAdmin;
     $('login').hidden = true; $('app').hidden = false;
-    $('finops').hidden = !isAdmin;   // le serveur refuse de toute façon (403) : masquer n'est qu'un confort
-    if (isAdmin) loadUsage();
+    $('finops').hidden = false;      // chacun voit ses propres coûts ; un administrateur peut voir ceux de tous
+    $('scope').hidden = !isAdmin;
+    loadUsage();
     return true;
   }
 
@@ -105,17 +107,20 @@
     if (r.ok) { const m = document.createElement('div'); m.className = 'meta';
       m.textContent = `${data.usage.provider}/${data.usage.model} · ${data.usage.inputTokens}+${data.usage.outputTokens} tokens · ${data.usage.costUsd.toFixed(6)} $ · ${data.usage.latencyMs} ms · trace ${data.traceId.slice(0, 12)} · sources : ${data.sources.join(', ') || 'aucune'}`;
       div.appendChild(m); }
-    $('log').prepend(div); $('send').disabled = false; if (isAdmin) loadUsage();
+    $('log').prepend(div); $('send').disabled = false; loadUsage();
   }
 
   async function loadUsage() {
-    const u = await (await fetch('/finops/usage')).json();
+    const scope = isAdmin ? $('scope').value : 'me';
+    const u = await (await fetch(`/finops/usage?scope=${scope}`)).json();
+    $('usage-title').textContent = u.scope === 'all' ? 'Coûts du jour, tous les utilisateurs' : 'Mes coûts du jour';
     $('total').textContent = `total : ${u.totalUsd.toFixed(6)} $`;
     $('usage').innerHTML = u.lines.map(l => `<tr><td>${l.agentId}</td><td>${l.provider}/${l.model}</td><td>${l.requests}</td><td>${l.inputTokens} / ${l.outputTokens}</td><td>${l.costUsd.toFixed(6)}</td></tr>`).join('');
   }
 
   async function start() { if (await loadMe()) loadAgents(); }
 
+  $('scope').onchange = loadUsage;
   $('agent').onchange = showPurpose; $('send').onclick = send; $('login').onsubmit = login;
   start();
 </script>

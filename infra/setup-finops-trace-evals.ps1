@@ -43,7 +43,7 @@ Write-Host "`n--- Registre de consommation (Firestore, Paris)" -ForegroundColor 
 if (Exists @('firestore','databases','describe',"--database=$database")) { Write-Host "OK     Base $database déjà présente" -ForegroundColor Green }
 else { Step "Base Firestore $database ($region), protégée contre la suppression" @('firestore','databases','create',"--database=$database","--location=$region",'--type=firestore-native','--delete-protection') 2 }
 # Rétention : chaque document porte expireAt (7 jours pour les compteurs par utilisateur, ~13 mois pour les agrégats).
-foreach ($group in 'usage_daily','usage_user_daily') {
+foreach ($group in 'usage_daily','usage_user_daily','usage_user_model_daily') {
     Step "Suppression automatique (TTL) de $group à expireAt" @('firestore','fields','ttls','update','expireAt',"--collection-group=$group","--database=$database",'--enable-ttl','--async')
 }
 Step "API : écriture dans Firestore (rôle datastore.user)" @('projects','add-iam-policy-binding',$project,"--member=serviceAccount:$runtime",'--role=roles/datastore.user','--condition=None')

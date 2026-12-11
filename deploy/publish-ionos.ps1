@@ -21,7 +21,8 @@ Copy-Item -Recurse (Join-Path $root "agents") (Join-Path $out "agents")
 
 tar -czf $archive -C $out .
 scp $archive "${Server}:/tmp/eap-release.tar.gz"
-ssh -t $Server "sudo eap-deploy /tmp/eap-release.tar.gz && rm -f /tmp/eap-release.tar.gz"
+ssh $Server "sudo eap-deploy /tmp/eap-release.tar.gz && rm -f /tmp/eap-release.tar.gz"
+if ($LASTEXITCODE -ne 0) { throw "Échec du déploiement : la version précédente a été remise en service." }
 }
 finally {
     # La version compilée pèse plus de 100 Mo : on ne la laisse pas dans le dossier temporaire.

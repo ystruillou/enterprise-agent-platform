@@ -1,4 +1,4 @@
-﻿using Eap.Api.FinOps;
+using Eap.Api.FinOps;
 using Eap.Core.FinOps;
 using Google.Api.Gax;
 using Google.Cloud.Firestore;
@@ -96,6 +96,24 @@ public class LedgerTests
         Assert.Equal("m2", lines[0].Model); // le plus coûteux d'abord
         var m1 = lines.Single(l => l.Model == "m1");
         Assert.Equal((2, 200L, 40L, 0.05m), (m1.Requests, m1.InputTokens, m1.OutputTokens, m1.CostUsd));
+    }
+
+    [Theory]
+    [MemberData(nameof(Ledgers))]
+    public async Task A_user_summary_contains_only_that_users_calls(string kind)
+    {
+        var ledger = Create(kind);
+        var alice = "alice-" + _agent; // utilisateurs propres au test : les bases Firestore et PostgreSQL sont partagées
+        var bob = "bob-" + _agent;
+        await ledger.RecordAsync(Call(alice, 0.02m, model: "m1"));
+        await ledger.RecordAsync(Call(alice, 0.03m, model: "m1"));
+        await ledger.RecordAsync(Call(bob, 0.5m, model: "m1"));
+        await ledger.RecordAsync(Call(alice, 9m, at: Noon.AddDays(1))); // autre jour
+
+        var lines = await ledger.SummarizeForUserAsync(Day, alice);
+        var line = Assert.Single(lines);
+        Assert.Equal((2, 0.05m), (line.Requests, line.CostUsd));
+        Assert.Empty(await ledger.SummarizeForUserAsync(Day, "personne-" + _agent));
     }
 
     [Theory]

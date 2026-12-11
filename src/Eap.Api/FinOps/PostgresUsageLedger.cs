@@ -86,15 +86,22 @@ public sealed class PostgresUsageLedger(NpgsqlDataSource db) : IUsageLedger
         return (int)(long)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
-    public async Task<IReadOnlyList<UsageSummary>> SummarizeAsync(DateOnly day, CancellationToken ct = default)
+    public Task<IReadOnlyList<UsageSummary>> SummarizeAsync(DateOnly day, CancellationToken ct = default) =>
+        SummarizeAsync(day, null, ct);
+
+    public Task<IReadOnlyList<UsageSummary>> SummarizeForUserAsync(DateOnly day, string userId, CancellationToken ct = default) =>
+        SummarizeAsync(day, HashUser(userId), ct);
+
+    private async Task<IReadOnlyList<UsageSummary>> SummarizeAsync(DateOnly day, string? userHash, CancellationToken ct)
     {
         await using var cmd = db.CreateCommand("""
             SELECT agent_id, provider, model, COUNT(*), SUM(input_tokens), SUM(output_tokens), SUM(cost_usd)
-            FROM usage_records WHERE day = $1
+            FROM usage_records WHERE day = $1 AND ($2::text IS NULL OR user_hash = $2)
             GROUP BY agent_id, provider, model
             ORDER BY SUM(cost_usd) DESC
             """);
         cmd.Parameters.Add(new() { Value = day });
+        cmd.Parameters.Add(new() { Value = (object?)userHash ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
         var lines = new List<UsageSummary>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
