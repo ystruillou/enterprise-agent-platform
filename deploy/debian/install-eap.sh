@@ -27,15 +27,15 @@ if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='eap'" | g
   DB_PASSWORD=$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)
   sudo -u postgres psql -q -c "CREATE ROLE eap LOGIN PASSWORD '${DB_PASSWORD}'"
   sudo -u postgres psql -q -c "CREATE DATABASE eap OWNER eap"
-  umask 077
-  echo "Host=127.0.0.1;Port=5432;Database=eap;Username=eap;Password=${DB_PASSWORD}" > /root/eap-db.txt
+  # Sous-shell : la restriction de droits (umask) ne s'applique qu'à ce fichier, pas à la suite du script.
+  ( umask 077; echo "Host=127.0.0.1;Port=5432;Database=eap;Username=eap;Password=${DB_PASSWORD}" > /root/eap-db.txt )
 fi
 
 echo "== Configuration (secrets, lisible par root uniquement)"
 install -d -m 755 /etc/eap
 if [ ! -f "$ENV_FILE" ]; then
-  umask 077
-  cat > "$ENV_FILE" <<CONF
+  install -m 600 /dev/null "$ENV_FILE"
+  cat >> "$ENV_FILE" <<CONF
 # Enterprise Agent Platform : configuration du serveur. Fichier lu par systemd (eap-api.service).
 # Après modification : sudo systemctl restart eap-api
 ASPNETCORE_ENVIRONMENT=Production
@@ -159,6 +159,7 @@ RestrictSUIDSGID=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+chmod 644 /etc/systemd/system/eap-api.service
 systemctl daemon-reload
 systemctl enable eap-api
 
@@ -182,6 +183,7 @@ ${DOMAIN} {
 	}
 }
 SITE
+chmod 644 /etc/caddy/sites/eap.caddy   # lisible par l'utilisateur caddy
 # Le Caddyfile principal (celui de PlayTime) charge les sites du dossier ; la ligne n'est ajoutée qu'une fois.
 grep -q '^import /etc/caddy/sites/\*.caddy' /etc/caddy/Caddyfile || printf '\nimport /etc/caddy/sites/*.caddy\n' >> /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
