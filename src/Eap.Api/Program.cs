@@ -6,7 +6,8 @@ using Eap.Api.Identity;
 //   echo "mot de passe" | dotnet Eap.Api.dll hash-password
 if (args is ["hash-password"])
 {
-    Console.WriteLine(PasswordHasher.Hash(Console.ReadLine() ?? ""));
+    // Windows PowerShell ajoute une marque d'ordre d'octets (BOM) en tête de ce qu'il envoie : elle ne fait pas partie du mot de passe.
+    Console.WriteLine(PasswordHasher.Hash((Console.ReadLine() ?? "").TrimStart('\uFEFF')));
     return;
 }
 
