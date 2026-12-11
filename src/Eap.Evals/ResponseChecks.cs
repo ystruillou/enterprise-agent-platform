@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Eap.Core.Guardrails;
+using Eap.Core.Text;
 
 namespace Eap.Evals;
 

@@ -34,7 +34,7 @@ public sealed class LlmJudge(ChatClientFactory clients, string provider, string 
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Même traitement que pour l'agent : code HTTP exploitable par la logique de nouvelle tentative.
-            throw new Eap.Core.Agents.ModelProviderException(provider, model, ex);
+            throw new ModelProviderException(provider, model, ex);
         }
         var cost = clients.PriceOf(provider, model)?.Cost(response.Usage?.InputTokenCount ?? 0, response.Usage?.OutputTokenCount ?? 0) ?? 0m;
         return Parse(response.Text, cost);

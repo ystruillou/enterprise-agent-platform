@@ -1,6 +1,7 @@
 using Eap.Api.Contracts;
 using Eap.Api.Identity;
 using Eap.Core.Agents;
+using Eap.Core.Models;
 
 namespace Eap.Api.Endpoints;
 
