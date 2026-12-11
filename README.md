@@ -68,8 +68,8 @@ son niveau de risque au sens du règlement européen sur l'IA (AI Act) et le sco
 | **Garde-fous** | Vérification des sources citées avant de répondre : une source absente de la base est remplacée, l'intervention est tracée |
 | **Qualité** | [Cadre d'évaluation](evals/README.md) : jeux de test, contrôles déterministes (dont la détection des **sources inventées**), modèle juge, seuil de passage en production inscrit dans la fiche et appliqué en CI |
 | **Qualité** (suite) | Modèle juge en **arbitre** des contrôles par mots-clés ambigus, et en second regard sur toutes les réponses |
-| **Sécurité** | Aucune clé dans le code : Secret Manager en production, variables d'environnement en local ; validation des entrées |
-| **Déploiement** | [Cloud Run à Paris](docs/DEPLOIEMENT.md), connexion Google par IAP (jeton vérifié par l'application), compte de service à moindre privilège, budget avec alertes |
+| **Sécurité** | Aucune clé dans le code : Secret Manager ou fichier de configuration du serveur, variables d'environnement en local ; validation des entrées ; identité vérifiée sur chaque route de données |
+| **Déploiement** | Au choix : [Google Cloud Run à Paris](docs/DEPLOIEMENT.md) (connexion Google par IAP, registre Firestore) ou [serveur Debian](docs/DEPLOIEMENT-DEBIAN.md) (comptes locaux, registre PostgreSQL, Caddy, systemd) |
 
 ### Résultats d'évaluation de l'agent SAV
 
@@ -104,29 +104,36 @@ la recherche hybride demande un service d'embeddings, que ce serveur ne fournit 
 ### Architecture
 
 ```
-            ┌──────────────── Eap.Api (ASP.NET Core, .NET 10) ────────────────┐
- Client ──▶ │ /agents (registre)   /agents/{id}/chat   /finops/usage   /health │
-            └──────────┬───────────────────────────────────────────────────────┘
+            ┌──────────────────── Eap.Api (ASP.NET Core, .NET 10) ────────────────────┐
+ Client ──▶ │ Identité (en-tête · IAP · comptes locaux)                               │
+            │ Routes : /agents  /agents/{id}/chat  /finops/usage  /me  /auth  /health  │
+            └──────────┬──────────────────────────────────────────────────────────────┘
                        ▼
-            AgentRunner : garde-fous FinOps → recherche hybride (RAG) → appel modèle → garde-fous → registre de consommation
-                       │                                         │
-                       ▼                                         ▼
-            ChatClientFactory ── IChatClient instrumenté ──▶ Gemini · Claude · GPT · Qwen · fake
-                       │
-                       └──▶ OpenTelemetry ──▶ OTLP (Langfuse / Cloud Trace)
+            AgentRunner : plafonds → recherche documentaire (RAG) → appel modèle → garde-fous → registre de consommation
+                       │                                               │                      │
+                       ▼                                               ▼                      ▼
+            ChatClientFactory ── IChatClient instrumenté ──▶ Gemini · Claude · GPT · Qwen · Qwen privé · fake
+                       │                                                         mémoire · Firestore · PostgreSQL
+                       └──▶ OpenTelemetry ──▶ OTLP (Cloud Trace, Jaeger, Langfuse)
 ```
 
-- `agents/` : les fiches agents, prompts et bases de connaissances (le métier peut les relire dans Git).
-- `src/Eap.Core` : registre, exécution, RAG, FinOps, fabrique de modèles.
-- `src/Eap.Api` : API HTTP et page de démo.
-- `tests/` : tests unitaires et d'intégration, sans clé API grâce au modèle simulé `fake`.
+| Dossier | Rôle |
+|---|---|
+| `agents/` | Fiches agents, prompts et bases de connaissances (le métier peut les relire dans Git) |
+| `src/Eap.Core` | Cœur métier, sans dépendance au web : `Agents` (fiche, registre, exécution, message système), `Knowledge` (recherche), `Guardrails` (garde-fous), `FinOps` (consommation), `Models` (fournisseurs), `Text` (normalisation) |
+| `src/Eap.Api` | API HTTP : `Endpoints` (routes), `Contracts` (requêtes et réponses), `Identity` (connexion), `Hosting` (assemblage au démarrage), `FinOps` (registres Firestore et PostgreSQL), `Observability` (export des traces), `wwwroot` (page de démonstration) |
+| `src/Eap.Evals` | Outil d'évaluation : campagne, contrôles, modèle juge, rapports |
+| `tests/` | Tests unitaires et d'intégration, sans clé API grâce au modèle simulé `fake` |
+| `deploy/` | Installation et publication sur un serveur Debian |
+
+Le [tutoriel](docs/TUTORIEL.md) explique le fonctionnement pas à pas.
 
 ### Démarrer en local
 
 Prérequis : SDK .NET 10.
 
 ```bash
-dotnet test                          # 116 tests, aucun appel payant
+dotnet test                          # 127 tests, aucun appel payant
 dotnet run --project src/Eap.Api     # http://localhost:5xxx
 ```
 
@@ -137,6 +144,7 @@ Pour appeler les vrais modèles, videz ce paramètre et définissez les clés vo
 $env:GEMINI_API_KEY = "..."          # https://aistudio.google.com/apikey
 $env:ANTHROPIC_API_KEY = "..."
 $env:ASPNETCORE_ENVIRONMENT = "Production"   # désactive le modèle simulé de appsettings.Development.json
+$env:Auth__Mode = "Header"                   # en local : identité déclarée par la page, sans connexion
 dotnet run --project src/Eap.Api --no-launch-profile
 ```
 
@@ -148,14 +156,21 @@ Pour comparer les fournisseurs sur un même agent, forcez-en un :
 | Méthode | Route | Rôle |
 |---|---|---|
 | GET | `/agents` | Registre des agents (sans les prompts) |
-| POST | `/agents/{id}/chat` | `{ "message": "..." }` → réponse, sources, trace, tokens, coût. En-tête `X-User-Id` provisoire |
-| GET | `/finops/usage?day=AAAA-MM-JJ` | Consommation agrégée |
-| GET | `/health` | Sonde de disponibilité |
+| POST | `/agents/{id}/chat` | `{ "message": "..." }` → réponse, sources, trace, tokens, coût |
+| GET | `/finops/usage?day=AAAA-MM-JJ` | Consommation agrégée (administrateurs) |
+| GET | `/me` | Utilisateur connecté |
+| POST | `/auth/login`, `/auth/logout` | Connexion par identifiant et mot de passe (mode `Local` seulement) |
+| GET | `/health` | Sonde de disponibilité (ouverte) |
 
-### Feuille de route et retours d'expérience
+Toutes les routes sauf `/health`, `/auth` et la page de démonstration exigent une identité : jeton IAP (Google Cloud),
+cookie de session (comptes locaux), ou en-tête `X-User-Id` en développement.
 
-- [docs/ROADMAP.md](docs/ROADMAP.md) : avancement semaine par semaine
+### Documentation
+
+- [docs/TUTORIEL.md](docs/TUTORIEL.md) : comprendre le service, s'en servir, le tester, son architecture
+- [docs/ROADMAP.md](docs/ROADMAP.md) : ce qui est fait et les pistes
 - [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : déploiement Google Cloud, choix de sécurité et commandes
+- [docs/DEPLOIEMENT-DEBIAN.md](docs/DEPLOIEMENT-DEBIAN.md) : déploiement sur un serveur Debian (Caddy, PostgreSQL)
 - [docs/JOURNAL.md](docs/JOURNAL.md) : constats terrain (modèles retirés, alias qui dérivent, différences entre couches compatibles OpenAI…)
 
 ## Licence
