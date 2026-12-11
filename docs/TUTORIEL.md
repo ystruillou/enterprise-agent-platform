@@ -66,7 +66,10 @@ Le tableau **Mes coûts du jour** donne, pour la journée, le nombre de requête
 questions, par agent et par modèle. Un **administrateur** peut afficher celui de tous les utilisateurs.
 
 Les fournisseurs facturent en dollars. Le registre garde les montants en dollars ; l'affichage les convertit en euros
-au taux réglé dans `FinOps:UsdToEur` (taux de référence de la BCE, daté par `FinOps:UsdToEurDate`). Un modèle
+au taux de référence de la BCE. Le serveur lit ce taux au démarrage puis toutes les 6 heures (la BCE le publie vers
+16 h les jours ouvrés) ; si la BCE ne répond pas, le dernier taux connu reste en vigueur. Le taux de départ est réglé
+dans `FinOps:UsdToEur` et `FinOps:UsdToEurDate` ; vider `FinOps:UsdToEurSource` fige le taux (cas du développement
+et des tests). Un modèle
 hébergé en privé, comme Qwen sur le serveur de démonstration, a un tarif de 0 : ses réponses sont comptées à 0,00 €.
 
 Ce qu'il faut savoir :

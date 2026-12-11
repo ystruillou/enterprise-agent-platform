@@ -21,7 +21,7 @@ public static class AgentEndpoints
         registry.All.OrderBy(a => a.Id).Select(AgentSummary.From);
 
     private static async Task<IResult> ChatAsync(string id, ChatRequest request, HttpContext http,
-        AgentRegistry registry, AgentRunner runner, EuroConversion euro, ILogger<AgentRunner> logger, CancellationToken ct)
+        AgentRegistry registry, AgentRunner runner, EuroRateProvider rates, ILogger<AgentRunner> logger, CancellationToken ct)
     {
         if (registry.Find(id) is not { } agent)
             return Results.NotFound(new ErrorResponse($"Agent inconnu : {id}"));
@@ -32,7 +32,7 @@ public static class AgentEndpoints
         {
             // Identité établie par CallerIdentityMiddleware : sert aux quotas par utilisateur.
             var reply = await runner.AskAsync(agent, http.Caller().UserId, request.Message, ct);
-            return Results.Ok(ChatResponse.From(reply, euro));
+            return Results.Ok(ChatResponse.From(reply, rates.Current));
         }
         catch (QuotaExceededException ex)
         {

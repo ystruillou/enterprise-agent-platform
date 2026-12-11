@@ -50,15 +50,24 @@ public static class PlatformServices
     /// <summary>
     /// Registre de consommation (plafonds et tableau des coûts) : en mémoire par défaut (développement, tests) ;
     /// Firestore sur Google Cloud ; PostgreSQL sur un serveur classique. Les deux derniers survivent aux redémarrages.
-    /// Enregistre aussi la conversion des coûts en euros.
+    /// Enregistre aussi la conversion des coûts en euros et, s'il est configuré, sa mise à jour quotidienne.
     /// </summary>
     public static IServiceCollection AddUsageLedger(this IServiceCollection services, IConfiguration config)
     {
         // Affichage en euros : taux de référence BCE (valeur d'un dollar), daté. Les montants restent stockés en USD.
+        // Taux de départ lu dans la configuration ; mis à jour chaque jour depuis la BCE si FinOps:UsdToEurSource est renseigné.
         var rate = config.GetValue<decimal?>("FinOps:UsdToEur")
             ?? throw new InvalidOperationException("FinOps:UsdToEur est obligatoire (valeur d'un dollar en euros).");
         DateOnly? rateDate = config["FinOps:UsdToEurDate"] is { Length: > 0 } rd ? DateOnly.Parse(rd, System.Globalization.CultureInfo.InvariantCulture) : null;
-        services.AddSingleton(EuroConversion.Create(rate, rateDate));
+        services.AddSingleton(new EuroRateProvider(EuroConversion.Create(rate, rateDate)));
+        if (config["FinOps:UsdToEurSource"] is { Length: > 0 } source)
+        {
+            services.AddHttpClient(nameof(EuroRateUpdater), c => c.Timeout = TimeSpan.FromSeconds(30));
+            services.AddHostedService(sp => new EuroRateUpdater(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(EuroRateUpdater)),
+                sp.GetRequiredService<EuroRateProvider>(), new Uri(source),
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<EuroRateUpdater>>()));
+        }
 
         var kind = config["FinOps:Ledger"] is { Length: > 0 } k ? k : "InMemory";
         switch (kind.ToLowerInvariant())
