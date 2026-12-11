@@ -1,3 +1,4 @@
+using Eap.Core;
 using Eap.Core.Agents;
 using Eap.Core.FinOps;
 using Eap.Core.Knowledge;
@@ -7,14 +8,8 @@ namespace Eap.Tests;
 
 public class CoreTests
 {
-    internal static readonly string AgentsRoot = FindAgents();
+    internal static readonly string AgentsRoot = Path.Combine(RepositoryRoot.Find(AppContext.BaseDirectory, "agents"), "agents");
 
-    private static string FindAgents()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (Directory.Exists(Path.Combine(dir.FullName, "agents"))) return Path.Combine(dir.FullName, "agents");
-        throw new DirectoryNotFoundException("agents");
-    }
 
     private static (AgentRunner Runner, InMemoryUsageLedger Ledger, AgentManifest Sav) CreateRunner()
     {

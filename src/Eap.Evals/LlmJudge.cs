@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Eap.Core.Knowledge;
 using Eap.Core.Models;
 using Microsoft.Extensions.AI;
 
@@ -16,6 +17,15 @@ public sealed class LlmJudge(ChatClientFactory clients, string provider, string 
     public const int PassScore = 4;
 
     public string Label => $"{provider}/{model}";
+
+    /// <summary>Juge décrit en ligne de commande (« fournisseur:modèle »), avec la base de connaissances comme référence.</summary>
+    public static LlmJudge FromOption(string option, ChatClientFactory clients, KnowledgeBase knowledge, string agentRules)
+    {
+        var parts = option.Split(':', 2);
+        if (parts.Length < 2) throw new ArgumentException("--judge fournisseur:modèle");
+        var referenceDocs = string.Join("\n\n", knowledge.Chunks.Select(c => $"[{c.Source} › {c.Title}]\n{c.Content.Trim()}"));
+        return new LlmJudge(clients, parts[0], parts[1], referenceDocs, agentRules);
+    }
 
     public async Task<JudgeVerdict> EvaluateAsync(string question, string answer, string? rubric = null, CancellationToken ct = default)
     {
