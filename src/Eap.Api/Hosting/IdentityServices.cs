@@ -84,7 +84,10 @@ public static class IdentityServices
         var accounts = ctx.HttpContext.RequestServices.GetRequiredService<LocalAccountStore>();
         var userId = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         var stamp = ctx.Principal?.FindFirstValue(AccountEndpoints.SessionStampClaim);
-        var tooOld = ctx.Properties.IssuedUtc is not { } issued || DateTimeOffset.UtcNow - issued > MaxSessionLifetime;
+        // Heure de la connexion d'origine, pas la date d'émission du cookie (renouvelée à chaque prolongation).
+        var now = ctx.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        var tooOld = !long.TryParse(ctx.Principal?.FindFirstValue(AccountEndpoints.AuthTimeClaim), out var authTime)
+                     || now - DateTimeOffset.FromUnixTimeSeconds(authTime) > MaxSessionLifetime;
         if (userId is null || stamp is null || tooOld || accounts.SessionStamp(userId) != stamp)
         {
             ctx.RejectPrincipal();

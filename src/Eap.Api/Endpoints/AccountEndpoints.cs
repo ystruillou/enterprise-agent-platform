@@ -11,6 +11,9 @@ public static class AccountEndpoints
 {
     public const string LoginRateLimit = "login";
     public const string SessionStampClaim = "eap:session_stamp";
+    /// <summary>Heure de connexion (secondes Unix). Contrairement à la date d'émission du cookie, elle n'est pas
+    /// renouvelée quand la session est prolongée : c'est elle qui borne la durée totale de la session.</summary>
+    public const string AuthTimeClaim = "eap:auth_time";
 
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app, AuthOptions auth)
     {
@@ -34,7 +37,7 @@ public static class AccountEndpoints
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext http, LocalAccountStore accounts,
-        ILogger<LocalAccountStore> logger)
+        TimeProvider time, ILogger<LocalAccountStore> logger)
     {
         if (accounts.Authenticate(request.UserId, request.Password) is not { } userId)
         {
@@ -44,7 +47,11 @@ public static class AccountEndpoints
         }
 
         var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, userId), new Claim(SessionStampClaim, accounts.SessionStamp(userId)!)],
+            [
+                new Claim(ClaimTypes.NameIdentifier, userId),
+                new Claim(SessionStampClaim, accounts.SessionStamp(userId)!),
+                new Claim(AuthTimeClaim, time.GetUtcNow().ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ],
             CookieAuthenticationDefaults.AuthenticationScheme);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
         return Results.NoContent();

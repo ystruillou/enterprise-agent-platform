@@ -4,6 +4,8 @@ using System.Text.Json;
 using Eap.Api.Identity;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Eap.Tests;
 
@@ -132,6 +134,36 @@ public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixt
                 await MeWith(ClientSharingKeys(keys, PasswordHasher.Hash("nouveau-mot-de-passe"))));      // mot de passe changé : refusé
         }
         finally { Directory.Delete(keys, recursive: true); }
+    }
+
+    private sealed class MovableClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Theory]
+    [InlineData(1, HttpStatusCode.OK)]
+    [InlineData(13, HttpStatusCode.Unauthorized)] // au-delà de 12 h depuis la connexion, même si la session a été prolongée
+    public async Task A_session_cannot_outlive_the_maximum_lifetime(int hoursLater, HttpStatusCode expected)
+    {
+        var clock = new MovableClock();
+        var client = factory
+            .WithWebHostBuilder(b =>
+            {
+                b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+                b.UseSetting("Platform:ProviderOverride", "fake");
+                b.UseSetting("Auth:Mode", "Local");
+                b.UseSetting("Auth:Users:0:Id", "alice");
+                b.UseSetting("Auth:Users:0:PasswordHash", AliceHash);
+                b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock));
+            })
+            .CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        await Login(client, "alice", "mot-de-passe-alice");
+
+        clock.Now += TimeSpan.FromHours(hoursLater);
+
+        Assert.Equal(expected, (await client.GetAsync("/me")).StatusCode);
     }
 
     [Fact]
