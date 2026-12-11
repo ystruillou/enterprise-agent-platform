@@ -1,17 +1,66 @@
 # Enterprise Agent Platform
 
-Plateforme de référence pour **déployer des agents IA métier en entreprise de façon gouvernée** :
-multi-modèles (Gemini, Claude, GPT, Qwen), traçable, maîtrisée en coûts et évaluée avant la production.
+Un programme qui fait fonctionner des assistants IA dans une entreprise, en contrôlant ce qu'ils répondent
+et ce qu'ils coûtent.
 
-> Projet portfolio construit sur un cas fictif de grande distribution (l'enseigne « Maison Kerlenn »).
-> Il reproduit les livrables d'un déploiement de plateforme agentique : plateforme documentée,
-> kit de gouvernance, cadre d'évaluation, guides d'exploitation et deux cas d'usage pilotes.
+> Projet personnel, construit sur un cas fictif : l'enseigne de grande distribution « Maison Kerlenn ».
 
-## Ce que la plateforme montre
+## En bref
+
+### Le problème
+
+Une entreprise veut mettre un assistant IA à disposition de ses clients ou de ses équipes. Elle craint trois choses :
+
+- l'assistant **invente** une réponse, ou cite un document qui n'existe pas ;
+- la **facture** de l'IA augmente sans contrôle ;
+- elle **dépend** d'un seul fournisseur d'IA et ne peut plus en changer.
+
+### Ce que fait le programme
+
+- **Il répond à partir des documents de l'entreprise**, et seulement d'eux. Avant chaque réponse, il cherche
+  les passages utiles dans la documentation et les donne à l'IA.
+- **Il vérifie les sources citées.** Si l'IA cite un document qui n'existe pas, le programme remplace
+  la citation par « aucune source vérifiable » avant que l'utilisateur ne la voie.
+- **Il plafonne les dépenses** : un budget par jour pour chaque assistant, un nombre de questions par jour
+  pour chaque utilisateur. Le coût de chaque réponse est enregistré.
+- **Il teste chaque assistant avant sa mise en service** sur une liste de questions dont on connaît la
+  bonne réponse. Sous le score exigé, l'assistant n'est pas mis en ligne.
+- **Il laisse le choix de l'IA** (Gemini, Claude, OpenAI ou Qwen). Changer de fournisseur se fait dans un
+  fichier de réglage, sans toucher au code. L'IA peut aussi être installée sur un serveur de l'entreprise :
+  aucune donnée ne sort alors de chez elle, et les réponses ne coûtent rien à l'usage.
+
+### Un exemple
+
+L'assistant du service après-vente reçoit cette question d'un client :
+
+> Combien de temps ai-je pour retourner un produit ?
+
+Il retrouve la section « Retours et remboursement » des conditions générales et répond dans ce sens :
+
+> Vous disposez de 30 jours après réception pour retourner un produit, complet et dans son emballage
+> d'origine. Le retour en magasin est gratuit.
+> Source : conditions-generales.md › Retours et remboursement
+
+Si la réponse n'est pas dans la documentation, il le dit et propose de passer la main à un conseiller.
+
+### Les deux assistants de démonstration
+
+| Assistant | Pour qui | Rôle |
+|---|---|---|
+| SAV produit | Clients | Répond sur les produits, la livraison, les retours et la garantie |
+| Relecteur de conformité | Équipe marketing | Relit un texte promotionnel, signale les mentions manquantes et les formulations à risque. La décision reste humaine |
+
+Chaque assistant est décrit dans une **fiche** lisible sans connaissance technique
+([exemple](agents/sav-produit/agent.yaml)) : sa finalité, ses responsables, l'IA utilisée, son budget,
+son niveau de risque au sens du règlement européen sur l'IA (AI Act) et le score exigé avant mise en service.
+
+## Pour les développeurs
+
+### Exigences et mise en œuvre
 
 | Exigence d'entreprise | Mise en œuvre |
 |---|---|
-| **Indépendance vis-à-vis du fournisseur** | Abstraction `Microsoft.Extensions.AI` ; le modèle se choisit dans la fiche agent (`gemini`, `anthropic`, `openai`, `qwen`) |
+| **Indépendance vis-à-vis du fournisseur** | Abstraction `Microsoft.Extensions.AI` ; le modèle se choisit dans la fiche agent (`gemini`, `anthropic`, `openai`, `qwen`, ou `qwen-local` pour un modèle hébergé sur un serveur privé) |
 | **Gouvernance** | Chaque agent a une **fiche** versionnée (`agents/*/agent.yaml`) : finalité, responsables, statut de cycle de vie, risque AI Act, données personnelles, budget, seuil d'évaluation. Elle est validée au démarrage |
 | **Traçabilité** | OpenTelemetry (conventions `gen_ai.*`), export OTLP vers Langfuse, Cloud Trace ou Jaeger. Le contenu des prompts n'est **pas** journalisé par défaut (RGPD) |
 | **FinOps** | Coût calculé à chaque appel, agrégé par agent et par modèle, plafond quotidien par agent et quota par utilisateur |
@@ -22,7 +71,7 @@ multi-modèles (Gemini, Claude, GPT, Qwen), traçable, maîtrisée en coûts et 
 | **Sécurité** | Aucune clé dans le code : Secret Manager en production, variables d'environnement en local ; validation des entrées |
 | **Déploiement** | [Cloud Run à Paris](docs/DEPLOIEMENT.md), connexion Google par IAP (jeton vérifié par l'application), compte de service à moindre privilège, budget avec alertes |
 
-## Résultats d'évaluation de l'agent SAV
+### Résultats d'évaluation de l'agent SAV
 
 22 cas de test, seuil de passage en production à 85 % (détails et enseignements dans [docs/JOURNAL.md](docs/JOURNAL.md)).
 
@@ -46,7 +95,13 @@ multi-modèles (Gemini, Claude, GPT, Qwen), traçable, maîtrisée en coûts et 
 **Comparaison finale** (recherche hybride + garde-fou, 3 passages) : Gemini 100 %, 0,6 s ; Claude Haiku 98 %, 2,0 s,
 et seulement 2 interventions du garde-fou, inoffensives, contre 9 vraies inventions corrigées chez Gemini.
 
-## Architecture
+**Modèle hébergé sur un serveur privé** (11/12/2026) : Qwen 35B-A3B quantifié (`qwen4-35b-a3b-iq4`), servi par
+llama.cpp sur un PC personnel, joint par le fournisseur `qwen-local`. Recherche par mots-clés, garde-fou
+actif, 3 passages : **89 %** ✅ (59/66), 5 sources inventées corrigées par le garde-fou, latence médiane 1,9 s,
+coût nul à l'usage. Les échecs viennent surtout de la recherche par mots-clés (sections attendues retrouvées : 39/48) ;
+la recherche hybride demande un service d'embeddings, que ce serveur ne fournit pas encore.
+
+### Architecture
 
 ```
             ┌──────────────── Eap.Api (ASP.NET Core, .NET 10) ────────────────┐
@@ -66,12 +121,12 @@ et seulement 2 interventions du garde-fou, inoffensives, contre 9 vraies inventi
 - `src/Eap.Api` : API HTTP et page de démo.
 - `tests/` : tests unitaires et d'intégration, sans clé API grâce au modèle simulé `fake`.
 
-## Démarrer en local
+### Démarrer en local
 
 Prérequis : SDK .NET 10.
 
 ```bash
-dotnet test                          # 113 tests, aucun appel payant
+dotnet test                          # 116 tests, aucun appel payant
 dotnet run --project src/Eap.Api     # http://localhost:5xxx
 ```
 
@@ -88,7 +143,7 @@ dotnet run --project src/Eap.Api --no-launch-profile
 Pour comparer les fournisseurs sur un même agent, forcez-en un :
 `$env:Platform__ProviderOverride = "qwen"; $env:Platform__ModelOverride = "qwen-plus"`.
 
-## API
+### API
 
 | Méthode | Route | Rôle |
 |---|---|---|
@@ -97,7 +152,7 @@ Pour comparer les fournisseurs sur un même agent, forcez-en un :
 | GET | `/finops/usage?day=AAAA-MM-JJ` | Consommation agrégée |
 | GET | `/health` | Sonde de disponibilité |
 
-## Feuille de route et retours d'expérience
+### Feuille de route et retours d'expérience
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) : avancement semaine par semaine
 - [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : déploiement Google Cloud, choix de sécurité et commandes

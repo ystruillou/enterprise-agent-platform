@@ -10,6 +10,12 @@ public sealed class ProviderOptions
     /// <summary>URL de base compatible OpenAI. Vide pour le fournisseur "fake".</summary>
     public string? Endpoint { get; set; }
 
+    /// <summary>
+    /// Nom d'une variable d'environnement qui contient l'adresse du serveur (serveur privé, dont l'adresse
+    /// ne doit pas figurer dans le dépôt). <see cref="Endpoint"/> est alors un chemin relatif à cette adresse (ex. "v1/").
+    /// </summary>
+    public string? EndpointEnv { get; set; }
+
     /// <summary>Nom de la variable d'environnement qui contient la clé (jamais la clé elle-même).</summary>
     public string? ApiKeyEnv { get; set; }
 
