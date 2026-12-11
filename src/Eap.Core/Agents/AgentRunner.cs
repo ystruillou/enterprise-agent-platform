@@ -22,14 +22,19 @@ public sealed class AgentRunner(
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IKnowledgeRetriever, KnownSources> _knownSources = new();
 
-    public async Task<AgentReply> AskAsync(AgentManifest agent, string userId, string question, CancellationToken ct = default)
+    public Task<AgentReply> AskAsync(AgentManifest agent, string userId, string question, CancellationToken ct = default) =>
+        AskAsync(agent, userId, question, dailyTokenLimit: null, ct);
+
+    /// <param name="dailyTokenLimit">Plafond de tokens par jour pour cet utilisateur, tous agents confondus (entrée + sortie).
+    /// Null : pas de plafond. Vérifié avant l'appel : la dernière question acceptée peut le dépasser d'une réponse au plus.</param>
+    public async Task<AgentReply> AskAsync(AgentManifest agent, string userId, string question, long? dailyTokenLimit, CancellationToken ct = default)
     {
         if (agent.Status == AgentStatus.Retired)
             throw new InvalidOperationException($"L'agent {agent.Id} est retiré du service.");
 
         var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
         // Registre indisponible ici : l'exception remonte et la requête est refusée (dans le doute, on ne dépense pas).
-        await EnforceBudgetAsync(agent, userId, today, ct);
+        await EnforceBudgetAsync(agent, userId, dailyTokenLimit, today, ct);
 
         using var activity = Activity.StartActivity($"agent {agent.Id}");
         activity?.SetTag("eap.agent.id", agent.Id);
@@ -124,7 +129,7 @@ public sealed class AgentRunner(
             ModelAnswer: actions.Count > 0 ? response.Text : null);
     }
 
-    private async Task EnforceBudgetAsync(AgentManifest agent, string userId, DateOnly today, CancellationToken ct)
+    private async Task EnforceBudgetAsync(AgentManifest agent, string userId, long? dailyTokenLimit, DateOnly today, CancellationToken ct)
     {
         if (await ledger.CostTodayAsync(agent.Id, today, ct) >= agent.Budget.DailyUsd)
             throw new QuotaExceededException(
@@ -133,6 +138,14 @@ public sealed class AgentRunner(
         if (await ledger.RequestsTodayAsync(agent.Id, userId, today, ct) >= agent.Budget.MaxRequestsPerUserPerDay)
             throw new QuotaExceededException(
                 $"Quota atteint : {agent.Budget.MaxRequestsPerUserPerDay} requêtes par jour et par utilisateur.");
+
+        if (dailyTokenLimit is { } limit)
+        {
+            var used = (await ledger.SummarizeForUserAsync(today, userId, ct)).Sum(s => s.InputTokens + s.OutputTokens);
+            if (used >= limit)
+                throw new QuotaExceededException(
+                    $"Quota du jour atteint : {limit.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))} tokens par jour pour ce compte. Il sera rétabli demain (minuit UTC).");
+        }
     }
 
 }

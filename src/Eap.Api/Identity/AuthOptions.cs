@@ -45,4 +45,7 @@ public sealed class LocalUser
     public string Id { get; set; } = "";
     /// <summary>Empreinte produite par <c>Eap.Api hash-password</c> (voir <see cref="PasswordHasher"/>).</summary>
     public string PasswordHash { get; set; } = "";
+    /// <summary>Plafond de tokens par jour (entrée + sortie, tous agents). Vide : pas de plafond. Sert aux comptes partagés,
+    /// comme un compte de démonstration dont les identifiants sont publiés.</summary>
+    public long? DailyTokenLimit { get; set; }
 }

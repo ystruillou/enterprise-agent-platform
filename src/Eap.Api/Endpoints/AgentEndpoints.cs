@@ -30,8 +30,9 @@ public static class AgentEndpoints
 
         try
         {
-            // Identité établie par CallerIdentityMiddleware : sert aux quotas par utilisateur.
-            var reply = await runner.AskAsync(agent, http.Caller().UserId, request.Message, ct);
+            // Identité établie par CallerIdentityMiddleware : sert aux quotas par utilisateur (requêtes, tokens).
+            var caller = http.Caller();
+            var reply = await runner.AskAsync(agent, caller.UserId, request.Message, caller.DailyTokenLimit, ct);
             return Results.Ok(ChatResponse.From(reply, rates.Current));
         }
         catch (QuotaExceededException ex)

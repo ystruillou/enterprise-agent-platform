@@ -21,7 +21,7 @@ public static class AccountEndpoints
         app.MapGet("/me", (HttpContext http) =>
         {
             var caller = http.Caller();
-            return new MeResponse(caller.UserId, caller.Email, auth.Mode.ToString(), caller.IsAdmin);
+            return new MeResponse(caller.UserId, caller.Email, auth.Mode.ToString(), caller.IsAdmin, caller.DailyTokenLimit);
         });
 
         if (auth.Mode == AuthMode.Local)

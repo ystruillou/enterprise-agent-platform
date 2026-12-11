@@ -3,7 +3,8 @@ namespace Eap.Api.Identity;
 /// <param name="UserId">Identifiant stable (sert aux quotas et aux traces) : jamais l'adresse e-mail.</param>
 /// <param name="Email">Adresse de l'utilisateur (mode Iap), renvoyée à lui seul (<c>/me</c>), ni journalisée ni tracée.</param>
 /// <param name="IsAdmin">Rôle applicatif : accès au tableau FinOps (consommation de tous les utilisateurs).</param>
-public sealed record CallerIdentity(string UserId, string? Email, bool IsAdmin = false);
+/// <param name="DailyTokenLimit">Plafond de tokens par jour du compte (mode Local) ; null : pas de plafond.</param>
+public sealed record CallerIdentity(string UserId, string? Email, bool IsAdmin = false, long? DailyTokenLimit = null);
 
 public static class HttpContextIdentityExtensions
 {

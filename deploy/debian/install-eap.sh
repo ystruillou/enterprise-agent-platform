@@ -100,8 +100,19 @@ chmod 755 /usr/local/bin/eap-deploy
 cat > /usr/local/bin/eap-add-user <<'ADDUSER'
 #!/usr/bin/env bash
 # Ajoute un compte (mode Local). Le mot de passe est demandé sans écho ; seule son empreinte est enregistrée.
+#   eap-add-user identifiant [--admin] [--tokens N]    (--tokens : plafond de tokens par jour, compte partagé)
 set -euo pipefail
-ID="${1:?Usage: eap-add-user identifiant [--admin]}"
+USAGE="Usage: eap-add-user identifiant [--admin] [--tokens N]"
+ID="${1:?$USAGE}"; shift
+ADMIN=""; TOKENS=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --admin) ADMIN=1; shift ;;
+    --tokens) TOKENS="${2:?$USAGE}"; shift 2 ;;
+    *) echo "$USAGE" >&2; exit 2 ;;
+  esac
+done
+[ -z "$TOKENS" ] || [[ "$TOKENS" =~ ^[1-9][0-9]*$ ]] || { echo "--tokens : nombre entier positif." >&2; exit 2; }
 ENV_FILE=/etc/eap/eap.env
 [[ "$ID" =~ ^[A-Za-z0-9._@-]{2,64}$ ]] || { echo "Identifiant invalide (lettres, chiffres, . _ @ -)." >&2; exit 2; }
 grep -q "^Auth__Users__[0-9]*__Id=${ID}$" "$ENV_FILE" && { echo "Le compte ${ID} existe déjà." >&2; exit 2; }
@@ -113,14 +124,35 @@ HASH=$(printf '%s\n' "$P1" | /srv/eap/app/current/Eap.Api hash-password)
 N=$(grep -c '^Auth__Users__[0-9]*__Id=' "$ENV_FILE" || true)
 # Valeur entre apostrophes : l'empreinte contient des « $ », qui ne doivent pas être interprétés.
 printf "Auth__Users__%s__Id=%s\nAuth__Users__%s__PasswordHash='%s'\n" "$N" "$ID" "$N" "$HASH" >> "$ENV_FILE"
-if [ "${2:-}" = "--admin" ]; then
+[ -z "$TOKENS" ] || printf 'Auth__Users__%s__DailyTokenLimit=%s\n' "$N" "$TOKENS" >> "$ENV_FILE"
+if [ -n "$ADMIN" ]; then
   A=$(grep -c '^Auth__Admins__[0-9]*=' "$ENV_FILE" || true)
   printf 'Auth__Admins__%s=%s\n' "$A" "$ID" >> "$ENV_FILE"
 fi
 systemctl restart eap-api
-echo "Compte ${ID} ajouté$([ "${2:-}" = "--admin" ] && echo ' (administrateur)')."
+echo "Compte ${ID} ajouté$([ -n "$ADMIN" ] && echo ' (administrateur)')$([ -n "$TOKENS" ] && echo ", ${TOKENS} tokens par jour")."
 ADDUSER
 chmod 755 /usr/local/bin/eap-add-user
+
+cat > /usr/local/bin/eap-user-tokens <<'USERTOKENS'
+#!/usr/bin/env bash
+# Fixe ou retire le plafond de tokens par jour d'un compte existant (mode Local).
+#   eap-user-tokens identifiant N        plafond de N tokens par jour (entrée + sortie, tous agents)
+#   eap-user-tokens identifiant aucun    plus de plafond
+set -euo pipefail
+USAGE="Usage: eap-user-tokens identifiant N|aucun"
+ID="${1:?$USAGE}"; VALUE="${2:?$USAGE}"
+ENV_FILE=/etc/eap/eap.env
+[ "$VALUE" = "aucun" ] || [[ "$VALUE" =~ ^[1-9][0-9]*$ ]] || { echo "$USAGE" >&2; exit 2; }
+LINE=$(grep "^Auth__Users__[0-9]*__Id=${ID}$" "$ENV_FILE" || true)
+[ -n "$LINE" ] || { echo "Compte ${ID} introuvable." >&2; exit 2; }
+N=$(printf '%s' "$LINE" | sed -E 's/^Auth__Users__([0-9]+)__Id=.*/\1/')
+sed -i "/^Auth__Users__${N}__DailyTokenLimit=/d" "$ENV_FILE"
+[ "$VALUE" = "aucun" ] || printf 'Auth__Users__%s__DailyTokenLimit=%s\n' "$N" "$VALUE" >> "$ENV_FILE"
+systemctl restart eap-api
+echo "Compte ${ID} : $([ "$VALUE" = "aucun" ] && echo 'plus de plafond de tokens' || echo "${VALUE} tokens par jour")."
+USERTOKENS
+chmod 755 /usr/local/bin/eap-user-tokens
 
 echo "== Service systemd eap-api"
 cat > /etc/systemd/system/eap-api.service <<UNIT

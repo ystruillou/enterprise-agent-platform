@@ -367,6 +367,10 @@ textarea { resize: vertical; min-height: 7rem; }
     color: var(--amber);
     font-variant-numeric: tabular-nums;
 }
+.quota { margin-top: 1rem; font: 0.92rem/1.4 var(--display); color: rgb(232 236 239 / 0.85); }
+.quota-bar { height: 6px; margin-top: 0.45rem; background: rgb(232 236 239 / 0.15); }
+.quota-bar span { display: block; height: 100%; width: 0; background: var(--amber); transition: width 200ms ease; }
+.quota.full .quota-bar span { background: #e5484d; }
 .total-caption { margin-top: 0.4rem; font: 0.92rem var(--display); color: rgb(232 236 239 / 0.75); }
 
 table { width: 100%; margin-top: 1.25rem; border-collapse: collapse; font: 0.88rem/1.35 var(--display); }

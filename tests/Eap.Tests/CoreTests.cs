@@ -101,6 +101,22 @@ public class CoreTests
     }
 
     [Fact]
+    public async Task Runner_enforces_a_daily_token_limit_across_agents()
+    {
+        var (runner, ledger, sav) = CreateRunner();
+        var first = await runner.AskAsync(sav, "demo", "Livraison ?", dailyTokenLimit: 1);   // rien consommé : acceptée
+        Assert.True(first.Usage.InputTokens + first.Usage.OutputTokens > 1);               // dépasse d'une réponse au plus
+
+        var ex = await Assert.ThrowsAsync<QuotaExceededException>(() => runner.AskAsync(sav, "demo", "Retours ?", dailyTokenLimit: 1));
+        Assert.Contains("tokens par jour", ex.Message);
+        Assert.Single(await ledger.SummarizeForUserAsync(DateOnly.FromDateTime(DateTime.UtcNow), "demo")); // refus : rien enregistré
+
+        // Plafond large : la question passe ; sans plafond (autres comptes) : aucune limite de tokens.
+        await runner.AskAsync(sav, "demo", "Retours ?", dailyTokenLimit: 1_000_000);
+        await runner.AskAsync(sav, "carol", "Retours ?");
+    }
+
+    [Fact]
     public async Task Runner_sends_prompt_and_context_in_a_single_system_message()
     {
         var registry = AgentRegistry.LoadFrom(AgentsRoot);

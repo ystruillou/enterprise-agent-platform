@@ -122,6 +122,42 @@ public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixt
     }
 
     [Fact]
+    public async Task A_shared_account_is_held_to_its_daily_token_limit()
+    {
+        // Mot de passe temporaire d'un compte fictif : il n'existe qu'en mémoire, le temps du test, puis est détruit.
+        var demoHash = PasswordHasher.Hash("mot-de-passe-demo");
+        var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+            b.UseSetting("Platform:ProviderOverride", "fake");
+            b.UseSetting("Platform:EmbeddingProviderOverride", "fake");
+            b.UseSetting("Auth:Mode", "Local");
+            b.UseSetting("Auth:Users:0:Id", "alice");
+            b.UseSetting("Auth:Users:0:PasswordHash", AliceHash);
+            b.UseSetting("Auth:Users:1:Id", "demo");
+            b.UseSetting("Auth:Users:1:PasswordHash", demoHash);
+            b.UseSetting("Auth:Users:1:DailyTokenLimit", "100");
+        });
+        HttpClient Client() => app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        var demo = Client();
+        var alice = Client();
+        await Login(demo, "demo", "mot-de-passe-demo");
+        await Login(alice, "alice", "mot-de-passe-alice");
+
+        var me = await demo.GetFromJsonAsync<JsonElement>("/me");
+        Assert.Equal(100, me.GetProperty("dailyTokenLimit").GetInt64());
+        Assert.Equal(JsonValueKind.Null, (await alice.GetFromJsonAsync<JsonElement>("/me")).GetProperty("dailyTokenLimit").ValueKind);
+
+        Assert.Equal(HttpStatusCode.OK, (await demo.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Livraison ?" })).StatusCode);
+        var refused = await demo.PostAsJsonAsync("/agents/conformite-promo/chat", new { message = "Relisez : « soldes »" }); // tous agents confondus
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Contains("tokens par jour", await refused.Content.ReadAsStringAsync());
+
+        // Les autres comptes ne sont pas concernés.
+        Assert.Equal(HttpStatusCode.OK, (await alice.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Livraison ?" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Repeated_login_attempts_are_slowed_down()
     {
         var client = LocalClient();

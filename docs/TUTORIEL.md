@@ -28,7 +28,7 @@ Enterprise Agent Platform fait tourner ces assistants en répondant à chacun de
 |---|---|
 | Invention | L'assistant ne reçoit que les passages utiles de la documentation de l'entreprise et doit citer sa source. Le service vérifie que la source citée existe ; sinon il la remplace par « aucune source vérifiable ». |
 | Qualité incertaine | Chaque assistant est testé sur une liste de questions dont on connaît la bonne réponse. Sous le score exigé, il n'est pas mis en service. |
-| Coût | Chaque réponse est chiffrée. Chaque assistant a un budget par jour, chaque utilisateur un nombre de questions par jour. |
+| Coût | Chaque réponse est chiffrée. Chaque assistant a un budget par jour, chaque utilisateur un nombre de questions par jour. Un compte partagé, comme le compte de démonstration, peut aussi avoir un plafond de tokens par jour. |
 | Dépendance | Le fournisseur (Gemini, Claude, OpenAI, Qwen, ou un modèle installé sur un serveur de l'entreprise) se choisit dans un fichier de réglage. |
 
 Le dépôt contient deux assistants de démonstration pour une enseigne fictive, Maison Kerlenn : un assistant de

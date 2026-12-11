@@ -18,6 +18,7 @@ const EXAMPLES = {
 let agents = [];
 let selected = null;
 let isAdmin = false;
+let me = null;
 
 // En développement (mode Header), l'identité est déclarée par la page.
 const devUserId = (() => {
@@ -49,7 +50,7 @@ function isoDate(day) { return day ? longDate.format(new Date(day + 'T00:00:00Z'
 async function loadMe() {
   const r = await api('/me');
   if (r.status === 401) { $('login-zone').hidden = false; $('app').hidden = true; $('who').replaceChildren(); return false; }
-  const me = await r.json();
+  me = await r.json();
   isAdmin = me.isAdmin;
 
   const name = me.authMode === 'Iap' ? me.email : me.authMode === 'Local' ? me.userId : `${me.userId} (développement)`;
@@ -167,9 +168,24 @@ async function loadUsage() {
         el('td', { className: 'num', textContent: integer.format(l.inputTokens + l.outputTokens) }),
         el('td', { className: 'num', textContent: euros.format(l.costEur) })))
     : [el('tr', { className: 'empty' }, el('td', { colSpan: 4, textContent: 'Aucune requête aujourd\'hui.' }))]));
+  showQuota(u);
   $('rate').textContent = `Montants convertis depuis le dollar, monnaie de facturation des fournisseurs : 1 $ = ${u.usdToEur.toLocaleString('fr-FR', { maximumFractionDigits: 5 })} €`
     + (u.rateDate ? ` (taux de référence BCE du ${isoDate(u.rateDate)}).` : '.')
     + ' Un modèle auto-hébergé est compté à 0 €.';
+}
+
+// Plafond de tokens du compte (compte de démonstration partagé, par exemple) : consommé / autorisé aujourd'hui.
+function showQuota(report) {
+  const limit = me?.dailyTokenLimit;
+  $('quota').hidden = limit == null || report.scope !== 'me';
+  if ($('quota').hidden) return;
+  const used = report.lines.reduce((n, l) => n + l.inputTokens + l.outputTokens, 0);
+  const left = Math.max(0, limit - used);
+  $('quota').classList.toggle('full', left === 0);
+  $('quota-text').textContent = left === 0
+    ? `Quota du jour atteint (${integer.format(limit)} tokens). Il sera rétabli demain.`
+    : `Quota du jour : ${integer.format(used)} / ${integer.format(limit)} tokens, il en reste ${integer.format(left)}.`;
+  $('quota-fill').style.width = `${Math.min(100, used / limit * 100)}%`;
 }
 
 // --- Démarrage --------------------------------------------------------------

@@ -71,10 +71,20 @@ y joint les fiches agents, l'envoie et l'active.
 ```bash
 sudo eap-add-user alice --admin    # administrateur : voit les coûts de tous les utilisateurs (chacun voit les siens)
 sudo eap-add-user bob
+sudo eap-add-user demo --tokens 50000   # compte partagé (identifiants publiés) : 50 000 tokens par jour au plus
+sudo eap-user-tokens demo 80000         # changer le plafond d'un compte existant (« aucun » pour le retirer)
 ```
 
 Le mot de passe est demandé sans écho (12 caractères au minimum) ; seule son empreinte est écrite dans
-`/etc/eap/eap.env`. Pour retirer un compte, supprimer ses deux lignes `Auth__Users__N__…` dans ce fichier puis
+`/etc/eap/eap.env`.
+
+Le plafond de tokens compte l'entrée et la sortie de toutes les questions du jour du compte, tous agents confondus
+(remise à zéro à minuit UTC). Il est vérifié avant chaque question : la dernière question acceptée peut le dépasser
+d'une réponse au plus. Une fois le plafond atteint, l'API répond 429 avec un message clair, et la page affiche le
+quota restant. Il s'ajoute au quota de requêtes de chaque fiche agent (`max_requests_per_user_per_day`) et protège la
+machine qui fait tourner le modèle, même quand celui-ci ne coûte rien.
+
+Pour retirer un compte, supprimer ses lignes `Auth__Users__N__…` dans ce fichier puis
 `sudo systemctl restart eap-api` : ses sessions ouvertes sont refusées dès la requête suivante.
 
 ### 5. Modèle

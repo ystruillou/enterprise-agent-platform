@@ -43,7 +43,8 @@ public sealed class CallerIdentityMiddleware(RequestDelegate next, AuthOptions a
 
         // Cookie de session posé par /auth/login, déchiffré par le middleware d'authentification d'ASP.NET Core.
         AuthMode.Local => http.User.FindFirstValue(ClaimTypes.NameIdentifier) is { Length: > 0 } id
-            ? new CallerIdentity(id, null, auth.IsAdmin(id))
+            ? new CallerIdentity(id, null, auth.IsAdmin(id),
+                http.RequestServices.GetRequiredService<LocalAccountStore>().DailyTokenLimit(id))
             : null,
 
         _ => null,

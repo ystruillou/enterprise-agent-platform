@@ -22,7 +22,7 @@ Une entreprise veut mettre un assistant IA à disposition de ses clients ou de s
 - **Il vérifie les sources citées.** Si l'IA cite un document qui n'existe pas, le programme remplace
   la citation par « aucune source vérifiable » avant que l'utilisateur ne la voie.
 - **Il plafonne les dépenses** : un budget par jour pour chaque assistant, un nombre de questions par jour
-  pour chaque utilisateur. Le coût de chaque réponse est enregistré.
+  pour chaque utilisateur, et au besoin un nombre de tokens par jour pour un compte (compte de démonstration). Le coût de chaque réponse est enregistré.
 - **Il teste chaque assistant avant sa mise en service** sur une liste de questions dont on connaît la
   bonne réponse. Sous le score exigé, l'assistant n'est pas mis en ligne.
 - **Il laisse le choix de l'IA** (Gemini, Claude, OpenAI ou Qwen). Changer de fournisseur se fait dans un
@@ -133,7 +133,7 @@ Le [tutoriel](docs/TUTORIEL.md) explique le fonctionnement pas à pas.
 Prérequis : SDK .NET 10.
 
 ```bash
-dotnet test                          # 134 tests, aucun appel payant
+dotnet test                          # 136 tests, aucun appel payant
 dotnet run --project src/Eap.Api     # http://localhost:5xxx
 ```
 
