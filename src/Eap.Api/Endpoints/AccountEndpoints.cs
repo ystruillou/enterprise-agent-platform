@@ -10,6 +10,7 @@ namespace Eap.Api.Endpoints;
 public static class AccountEndpoints
 {
     public const string LoginRateLimit = "login";
+    public const string SessionStampClaim = "eap:session_stamp";
 
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app, AuthOptions auth)
     {
@@ -42,7 +43,9 @@ public static class AccountEndpoints
             return Results.Json(new ErrorResponse("Identifiant ou mot de passe incorrect."), statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId)], CookieAuthenticationDefaults.AuthenticationScheme);
+        var identity = new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, userId), new Claim(SessionStampClaim, accounts.SessionStamp(userId)!)],
+            CookieAuthenticationDefaults.AuthenticationScheme);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
         return Results.NoContent();
     }

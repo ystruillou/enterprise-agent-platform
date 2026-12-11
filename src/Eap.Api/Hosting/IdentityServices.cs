@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Eap.Api.Endpoints;
 using Eap.Api.Identity;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -49,6 +51,7 @@ public static class IdentityServices
                 // API : un appel non connecté reçoit 401, pas une redirection vers une page de connexion.
                 o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
                 o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+                o.Events.OnValidatePrincipal = ValidateSessionAsync;
             });
 
         // Clés de chiffrement du cookie conservées sur disque : les sessions survivent à un redémarrage.
@@ -67,6 +70,26 @@ public static class IdentityServices
         // Derrière Caddy (même machine) : l'adresse du client et le HTTPS viennent des en-têtes X-Forwarded-*.
         // Seul le proxy local est cru (valeur par défaut : boucle locale).
         services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+    }
+
+    /// <summary>Durée maximale d'une session, même active : au-delà, il faut se reconnecter.</summary>
+    public static readonly TimeSpan MaxSessionLifetime = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// À chaque requête : la session est refusée si le compte a été retiré, si son mot de passe a changé depuis la
+    /// connexion, ou si elle a dépassé <see cref="MaxSessionLifetime"/>.
+    /// </summary>
+    private static async Task ValidateSessionAsync(CookieValidatePrincipalContext ctx)
+    {
+        var accounts = ctx.HttpContext.RequestServices.GetRequiredService<LocalAccountStore>();
+        var userId = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        var stamp = ctx.Principal?.FindFirstValue(AccountEndpoints.SessionStampClaim);
+        var tooOld = ctx.Properties.IssuedUtc is not { } issued || DateTimeOffset.UtcNow - issued > MaxSessionLifetime;
+        if (userId is null || stamp is null || tooOld || accounts.SessionStamp(userId) != stamp)
+        {
+            ctx.RejectPrincipal();
+            await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        }
     }
 
     public static WebApplication UseCallerIdentity(this WebApplication app, AuthOptions auth)

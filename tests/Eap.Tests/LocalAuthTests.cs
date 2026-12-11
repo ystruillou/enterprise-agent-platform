@@ -98,6 +98,42 @@ public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixt
         Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
     }
 
+    /// <summary>Serveur dont les clés de session sont sur disque : un cookie émis par l'un est lisible par l'autre.</summary>
+    private HttpClient ClientSharingKeys(string keysPath, string aliceHash) => factory
+        .WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+            b.UseSetting("Platform:ProviderOverride", "fake");
+            b.UseSetting("Auth:Mode", "Local");
+            b.UseSetting("Auth:KeysPath", keysPath);
+            b.UseSetting("Auth:Users:0:Id", "alice");
+            b.UseSetting("Auth:Users:0:PasswordHash", aliceHash);
+        })
+        .CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+
+    [Fact]
+    public async Task An_open_session_ends_when_the_password_changes()
+    {
+        var keys = Directory.CreateTempSubdirectory("eap-keys-").FullName;
+        try
+        {
+            var login = await Login(ClientSharingKeys(keys, AliceHash), "alice", "mot-de-passe-alice");
+            var cookie = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("eap_session=")).Split(';')[0];
+
+            async Task<HttpStatusCode> MeWith(HttpClient client)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, "/me");
+                request.Headers.Add("Cookie", cookie);
+                return (await client.SendAsync(request)).StatusCode;
+            }
+
+            Assert.Equal(HttpStatusCode.OK, await MeWith(ClientSharingKeys(keys, AliceHash)));            // même compte : accepté
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                await MeWith(ClientSharingKeys(keys, PasswordHasher.Hash("nouveau-mot-de-passe"))));      // mot de passe changé : refusé
+        }
+        finally { Directory.Delete(keys, recursive: true); }
+    }
+
     [Fact]
     public void Local_mode_without_accounts_refuses_to_start()
     {

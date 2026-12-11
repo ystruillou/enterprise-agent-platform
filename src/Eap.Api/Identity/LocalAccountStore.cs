@@ -23,6 +23,15 @@ public sealed class LocalAccountStore
             throw new InvalidOperationException("Auth:Mode = Local exige au moins un compte dans Auth:Users.");
     }
 
+    /// <summary>
+    /// Empreinte courte de l'empreinte du mot de passe, inscrite dans le cookie à la connexion. Si le compte est retiré
+    /// ou son mot de passe changé, elle ne correspond plus et la session ouverte est refusée. Null si le compte n'existe pas.
+    /// </summary>
+    public string? SessionStamp(string userId) =>
+        _users.GetValueOrDefault(userId) is { } user
+            ? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(user.PasswordHash)))[..16]
+            : null;
+
     /// <summary>Identifiant tel que déclaré si le mot de passe est bon, sinon null.</summary>
     public string? Authenticate(string? userId, string? password)
     {
