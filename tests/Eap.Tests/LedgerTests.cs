@@ -1,4 +1,4 @@
-using Eap.Api.FinOps;
+﻿using Eap.Api.FinOps;
 using Eap.Core.FinOps;
 using Google.Api.Gax;
 using Google.Cloud.Firestore;
@@ -7,7 +7,8 @@ namespace Eap.Tests;
 
 /// <summary>
 /// Contrat commun à tous les registres de consommation : la production (Firestore) se comporte comme le développement.
-/// « memoire » est toujours testé ; « firestore » seulement si l'émulateur tourne (FIRESTORE_EMULATOR_HOST, lancé en CI).
+/// « memoire » est toujours testé ; « firestore » seulement si l'émulateur tourne (FIRESTORE_EMULATOR_HOST, lancé en CI) ;
+/// « postgres » seulement si une base de test est fournie (EAP_TEST_POSTGRES : chaîne de connexion, base jetable en CI).
 /// </summary>
 public class LedgerTests
 {
@@ -15,6 +16,7 @@ public class LedgerTests
     {
         var data = new TheoryData<string> { "memoire" };
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FIRESTORE_EMULATOR_HOST"))) data.Add("firestore");
+        if (!string.IsNullOrEmpty(PostgresTestConnection)) data.Add("postgres");
         return data;
     }
 
@@ -28,10 +30,21 @@ public class LedgerTests
         EmulatorDetection = EmulatorDetection.EmulatorOnly, // jamais la vraie base depuis les tests
     }.Build();
 
+    private static string? PostgresTestConnection => Environment.GetEnvironmentVariable("EAP_TEST_POSTGRES");
+
+    private static readonly Lazy<PostgresUsageLedger> Postgres = new(() =>
+    {
+        var ledger = new PostgresUsageLedger(Npgsql.NpgsqlDataSource.Create(PostgresTestConnection!));
+        ledger.EnsureSchemaAsync().GetAwaiter().GetResult(); // deux fois sans erreur : le schéma est idempotent
+        ledger.EnsureSchemaAsync().GetAwaiter().GetResult();
+        return ledger;
+    });
+
     private static IUsageLedger Create(string kind) => kind switch
     {
         "memoire" => new InMemoryUsageLedger(),
         "firestore" => new FirestoreUsageLedger(EmulatorDb()),
+        "postgres" => Postgres.Value,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

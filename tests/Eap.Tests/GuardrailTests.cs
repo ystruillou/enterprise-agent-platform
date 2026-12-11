@@ -49,7 +49,7 @@ public class GuardrailTests
     {
         var agent = AgentRegistry.LoadFrom(CoreTests.AgentsRoot).Find("conformite-promo")!;
         var kb = KnowledgeBase.LoadFrom(Path.Combine(agent.BaseDirectory, agent.KnowledgeDir!));
-        return new KnownSources(kb.Chunks.Select(c => c.Source), kb.Chunks.Select(c => c.Title), kb.Chunks.Select(c => c.Content));
+        return KnownSources.From(kb.Chunks);
     }
 
     // Citations réelles du relecteur de conformité, refusées à tort le 2026-11-08 (le juge donnait 4 ou 5/5).

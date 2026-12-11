@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Eap.Core.Text;
 
 namespace Eap.Core.Knowledge;
 
@@ -88,7 +88,7 @@ public sealed partial class KnowledgeBase : IKnowledgeRetriever
     }
 
     public static IEnumerable<string> Tokenize(string text) =>
-        WordRegex().Matches(RemoveDiacritics(text.ToLowerInvariant()))
+        WordRegex().Matches(TextNormalizer.RemoveDiacritics(text.ToLowerInvariant()))
             .Select(m => m.Value)
             .Where(w => w.Length > 1 && !StopWords.Contains(w))
             .Select(Stem);
@@ -97,15 +97,6 @@ public sealed partial class KnowledgeBase : IKnowledgeRetriever
     private static string Stem(string word) =>
         word.Length > 3 && (word.EndsWith('s') || word.EndsWith('x')) ? word[..^1] : word;
 
-    private static string RemoveDiacritics(string text)
-    {
-        var normalized = text.Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(normalized.Length);
-        foreach (var c in normalized)
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                sb.Append(c);
-        return sb.ToString().Normalize(NormalizationForm.FormC);
-    }
 
     [GeneratedRegex(@"[a-z0-9]+")]
     private static partial Regex WordRegex();

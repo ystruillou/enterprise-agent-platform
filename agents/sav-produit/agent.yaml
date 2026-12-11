@@ -1,4 +1,4 @@
-# Fiche agent — alimente le registre des agents (cf. governance/)
+# Fiche agent : configuration technique et entrée du registre de gouvernance (lue au démarrage, voir src/Eap.Core/Agents/AgentManifest.cs)
 id: sav-produit
 name: Assistant SAV produit
 version: 0.3.0          # 0.2.0 : recherche hybride ; 0.3.0 : garde-fou des sources

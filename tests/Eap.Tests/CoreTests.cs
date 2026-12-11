@@ -1,3 +1,4 @@
+using Eap.Core;
 using Eap.Core.Agents;
 using Eap.Core.FinOps;
 using Eap.Core.Knowledge;
@@ -7,14 +8,8 @@ namespace Eap.Tests;
 
 public class CoreTests
 {
-    internal static readonly string AgentsRoot = FindAgents();
+    internal static readonly string AgentsRoot = Path.Combine(RepositoryRoot.Find(AppContext.BaseDirectory, "agents"), "agents");
 
-    private static string FindAgents()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (Directory.Exists(Path.Combine(dir.FullName, "agents"))) return Path.Combine(dir.FullName, "agents");
-        throw new DirectoryNotFoundException("agents");
-    }
 
     private static (AgentRunner Runner, InMemoryUsageLedger Ledger, AgentManifest Sav) CreateRunner()
     {
@@ -168,6 +163,24 @@ public class CoreTests
     public void Provider_error_code_is_extracted_without_free_text(string body, string? expected)
     {
         Assert.Equal(expected, ModelProviderException.ExtractErrorCode(body));
+    }
+
+    [Theory]
+    [InlineData("http://serveur:8765")]
+    [InlineData("http://serveur:8765/")]
+    public void Private_server_address_comes_from_environment(string server)
+    {
+        var options = new ProviderOptions { EndpointEnv = "QWEN_API_URL", Endpoint = "v1/", ApiKeyEnv = "QWEN_API_KEY" };
+        var uri = ChatClientFactory.ResolveEndpoint("qwen-local", options, name => name == "QWEN_API_URL" ? server : null);
+        Assert.Equal("http://serveur:8765/v1/", uri.ToString());
+    }
+
+    [Fact]
+    public void Private_server_without_address_fails_with_variable_name()
+    {
+        var options = new ProviderOptions { EndpointEnv = "QWEN_API_URL", Endpoint = "v1/", ApiKeyEnv = "QWEN_API_KEY" };
+        var ex = Assert.Throws<InvalidOperationException>(() => ChatClientFactory.ResolveEndpoint("qwen-local", options, _ => null));
+        Assert.Contains("QWEN_API_URL", ex.Message);
     }
 
     [Fact]

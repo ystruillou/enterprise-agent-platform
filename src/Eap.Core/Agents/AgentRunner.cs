@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Eap.Core.FinOps;
 using Eap.Core.Guardrails;
 using Eap.Core.Knowledge;
@@ -7,79 +6,6 @@ using Eap.Core.Models;
 using Microsoft.Extensions.AI;
 
 namespace Eap.Core.Agents;
-
-public sealed record AgentReply(
-    string Answer,
-    string TraceId,
-    IReadOnlyList<string> Sources,
-    UsageRecord Usage,
-    bool Truncated = false,
-    IReadOnlyList<GuardrailAction>? Guardrails = null,
-    string? ModelAnswer = null);
-// ModelAnswer : réponse du modèle AVANT garde-fous, renseignée seulement s'ils l'ont modifiée.
-// Sert à l'évaluation (vérifier que le garde-fou ne corrige pas à tort) ; l'API ne l'expose pas.
-
-/// <summary>Force un fournisseur/modèle pour tous les agents (dev, CI, démo sans clé).</summary>
-public sealed record ModelOverride(string Provider, string Model);
-
-public sealed class QuotaExceededException(string message) : Exception(message);
-
-/// <summary>Échec côté fournisseur de modèle (clé invalide, modèle retiré, indisponibilité…).</summary>
-public sealed class ModelProviderException : Exception
-{
-    public string Provider { get; }
-    public string Model { get; }
-    /// <summary>Code HTTP renvoyé par le fournisseur (0 si l'échec n'est pas une réponse HTTP).</summary>
-    public int HttpStatus { get; }
-    /// <summary>Code d'erreur du fournisseur (ex. PERMISSION_DENIED, rate_limit_error), filtré.</summary>
-    public string? ProviderErrorCode { get; }
-
-    public ModelProviderException(string provider, string model, Exception inner)
-        : base(BuildMessage(provider, model, inner, out var status, out var code), inner)
-    {
-        Provider = provider;
-        Model = model;
-        HttpStatus = status;
-        ProviderErrorCode = code;
-    }
-
-    // Le corps de la réponse n'est jamais repris tel quel : il peut contenir des extraits de la requête,
-    // donc des données utilisateur. On n'en extrait qu'un code d'erreur court, aux caractères filtrés.
-    private static string BuildMessage(string provider, string model, Exception inner, out int status, out string? code)
-    {
-        status = 0;
-        code = null;
-        if (inner is System.ClientModel.ClientResultException cre)
-        {
-            status = cre.Status;
-            code = ExtractErrorCode(cre.GetRawResponse()?.Content?.ToString());
-        }
-        var detail = status > 0 ? $"HTTP {status}{(code is null ? "" : $" ({code})")}" : inner.GetType().Name;
-        return $"Le fournisseur {provider} a échoué pour le modèle {model} : {detail}";
-    }
-
-    public static string? ExtractErrorCode(string? body)
-    {
-        if (string.IsNullOrWhiteSpace(body)) return null;
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            // La couche compatible OpenAI de Gemini renvoie parfois un tableau : [{"error": {...}}]
-            if (root.ValueKind == System.Text.Json.JsonValueKind.Array)
-                root = root.GetArrayLength() > 0 ? root[0] : default;
-            if (root.ValueKind != System.Text.Json.JsonValueKind.Object
-                || !root.TryGetProperty("error", out var error) || error.ValueKind != System.Text.Json.JsonValueKind.Object)
-                return null;
-            foreach (var name in new[] { "status", "type", "code" }) // Google : status ; OpenAI/Anthropic : type ou code
-                if (error.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
-                    && v.GetString() is { Length: > 0 and <= 64 } s && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
-                    return s;
-        }
-        catch (System.Text.Json.JsonException) { }
-        return null;
-    }
-}
 
 /// <summary>
 /// Exécute un tour de conversation : garde-fous FinOps → récupération du contexte →
@@ -116,11 +42,9 @@ public sealed class AgentRunner(
         var chunks = retrieval.Chunks;
         activity?.SetTag("eap.retrieval.mode", retrieval.Mode.ToString());
         activity?.SetTag("eap.retrieval.degraded", retrieval.Degraded);
-        // Un SEUL message système : la couche compatible OpenAI de Gemini ne conserve que le dernier
-        // message système, ce qui faisait disparaître les règles de l'agent (constaté le 2026-11-08).
         var messages = new List<ChatMessage>
         {
-            new(ChatRole.System, agent.SystemPrompt.TrimEnd() + "\n\n" + BuildContext(chunks)),
+            new(ChatRole.System, SystemPrompt.Build(agent, chunks)),
             new(ChatRole.User, question),
         };
         var provider = modelOverride?.Provider ?? agent.Model.Provider;
@@ -187,8 +111,7 @@ public sealed class AgentRunner(
         var actions = new List<GuardrailAction>();
         if (agent.Guardrails.VerifySources && retriever.Corpus.Count > 0)
         {
-            var (guarded, action) = SourceGuard.Apply(answer, _knownSources.GetOrAdd(retriever, r =>
-                new KnownSources(r.Corpus.Select(c => c.Source), r.Corpus.Select(c => c.Title), r.Corpus.Select(c => c.Content))));
+            var (guarded, action) = SourceGuard.Apply(answer, _knownSources.GetOrAdd(retriever, r => KnownSources.From(r.Corpus)));
             answer = guarded;
             if (action is not null) actions.Add(action);
         }
@@ -212,15 +135,4 @@ public sealed class AgentRunner(
                 $"Quota atteint : {agent.Budget.MaxRequestsPerUserPerDay} requêtes par jour et par utilisateur.");
     }
 
-    private static string BuildContext(IReadOnlyList<KnowledgeChunk> chunks)
-    {
-        if (chunks.Count == 0)
-            return "CONTEXTE : aucun document pertinent trouvé. Si la question nécessite une information factuelle, dis-le et propose l'escalade vers un conseiller.";
-
-        var sb = new StringBuilder("CONTEXTE (n'utilise que ces informations pour les faits) :\n\n");
-        foreach (var c in chunks)
-            sb.Append("[source: ").Append(c.Source).Append(" › ").Append(c.Title).Append("]\n")
-              .Append(c.Content).Append("\n\n");
-        return sb.ToString();
-    }
 }

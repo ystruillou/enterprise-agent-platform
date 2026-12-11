@@ -1,4 +1,4 @@
-# Fiche agent — alimente le registre des agents (cf. governance/)
+# Fiche agent : configuration technique et entrée du registre de gouvernance (lue au démarrage, voir src/Eap.Core/Agents/AgentManifest.cs)
 id: conformite-promo
 name: Relecteur conformité promotionnelle
 version: 0.3.0          # 0.2.0 : toutes les règles à chaque relecture ; 0.3.0 : règles de relecture, garde-fou réactivé

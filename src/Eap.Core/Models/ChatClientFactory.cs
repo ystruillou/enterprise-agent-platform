@@ -55,7 +55,21 @@ public sealed class ChatClientFactory(
             ?? throw new InvalidOperationException(
                 $"Clé API absente : définissez la variable d'environnement {options.ApiKeyEnv}");
 
-        return new OpenAIClient(new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = new Uri(options.Endpoint) });
+        return new OpenAIClient(new ApiKeyCredential(apiKey),
+            new OpenAIClientOptions { Endpoint = ResolveEndpoint(provider, options, _readEnv) });
+    }
+
+    /// <summary>Adresse de l'API : fixe, ou lue dans l'environnement pour un serveur privé (voir <see cref="ProviderOptions.EndpointEnv"/>).</summary>
+    public static Uri ResolveEndpoint(string provider, ProviderOptions options, Func<string, string?> readEnv)
+    {
+        if (string.IsNullOrWhiteSpace(options.EndpointEnv))
+            return new Uri(options.Endpoint!);
+
+        // Serveur privé : l'adresse vient de l'environnement, le chemin de la configuration.
+        var server = readEnv(options.EndpointEnv)
+            ?? throw new InvalidOperationException(
+                $"Fournisseur {provider} : adresse absente, définissez la variable d'environnement {options.EndpointEnv}");
+        return new Uri(new Uri(server.TrimEnd('/') + "/"), options.Endpoint);
     }
 
     private IChatClient Build(string provider, string model)

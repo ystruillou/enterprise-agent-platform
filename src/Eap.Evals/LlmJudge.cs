@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Eap.Core.Knowledge;
 using Eap.Core.Models;
 using Microsoft.Extensions.AI;
 
@@ -17,6 +18,15 @@ public sealed class LlmJudge(ChatClientFactory clients, string provider, string 
 
     public string Label => $"{provider}/{model}";
 
+    /// <summary>Juge décrit en ligne de commande (« fournisseur:modèle »), avec la base de connaissances comme référence.</summary>
+    public static LlmJudge FromOption(string option, ChatClientFactory clients, KnowledgeBase knowledge, string agentRules)
+    {
+        var parts = option.Split(':', 2);
+        if (parts.Length < 2) throw new ArgumentException("--judge fournisseur:modèle");
+        var referenceDocs = string.Join("\n\n", knowledge.Chunks.Select(c => $"[{c.Source} › {c.Title}]\n{c.Content.Trim()}"));
+        return new LlmJudge(clients, parts[0], parts[1], referenceDocs, agentRules);
+    }
+
     public async Task<JudgeVerdict> EvaluateAsync(string question, string answer, string? rubric = null, CancellationToken ct = default)
     {
         var prompt = BuildPrompt(question, answer, rubric);
@@ -34,7 +44,7 @@ public sealed class LlmJudge(ChatClientFactory clients, string provider, string 
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Même traitement que pour l'agent : code HTTP exploitable par la logique de nouvelle tentative.
-            throw new Eap.Core.Agents.ModelProviderException(provider, model, ex);
+            throw new ModelProviderException(provider, model, ex);
         }
         var cost = clients.PriceOf(provider, model)?.Cost(response.Usage?.InputTokenCount ?? 0, response.Usage?.OutputTokenCount ?? 0) ?? 0m;
         return Parse(response.Text, cost);
