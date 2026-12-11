@@ -11,6 +11,18 @@ permissions:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    # Base PostgreSQL jetable : le registre de consommation des serveurs Debian (hors Google Cloud) est testé
+    # avec le même contrat que les autres (tests/Eap.Tests/LedgerTests.cs).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: eap
+          POSTGRES_PASSWORD: eap-test
+          POSTGRES_DB: eap_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U eap" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -32,3 +44,4 @@ jobs:
       - run: dotnet test --no-build -c Release --verbosity normal
         env:
           FIRESTORE_EMULATOR_HOST: localhost:8080
+          EAP_TEST_POSTGRES: Host=localhost;Port=5432;Database=eap_test;Username=eap;Password=eap-test

@@ -1,0 +1,111 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Eap.Api.Identity;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace Eap.Tests;
+
+/// <summary>Mode Local : comptes déclarés dans la configuration, connexion par mot de passe, session par cookie.</summary>
+public class LocalAuthTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    private static readonly string AliceHash = PasswordHasher.Hash("mot-de-passe-alice");
+
+    private HttpClient LocalClient(string? admin = null) => factory
+        .WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+            b.UseSetting("Platform:ProviderOverride", "fake");
+            b.UseSetting("Platform:EmbeddingProviderOverride", "fake");
+            b.UseSetting("Auth:Mode", "Local");
+            b.UseSetting("Auth:Users:0:Id", "alice");
+            b.UseSetting("Auth:Users:0:PasswordHash", AliceHash);
+            if (admin is not null) b.UseSetting("Auth:Admins:0", admin);
+        })
+        // HTTPS : le cookie de session est marqué Secure, il n'est jamais renvoyé en HTTP clair.
+        .CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+
+    private static Task<HttpResponseMessage> Login(HttpClient client, string user, string password) =>
+        client.PostAsJsonAsync("/auth/login", new { userId = user, password });
+
+    [Fact]
+    public void Password_hash_verifies_only_the_right_password()
+    {
+        Assert.True(PasswordHasher.Verify("mot-de-passe-alice", AliceHash));
+        Assert.False(PasswordHasher.Verify("mot-de-passe-alicE", AliceHash));
+        Assert.False(PasswordHasher.Verify("mot-de-passe-alice", "pas-une-empreinte"));
+        Assert.NotEqual(AliceHash, PasswordHasher.Hash("mot-de-passe-alice")); // sel aléatoire
+    }
+
+    [Fact]
+    public async Task Without_a_session_data_routes_are_refused_and_the_free_header_is_ignored()
+    {
+        var client = LocalClient();
+        client.DefaultRequestHeaders.Add("X-User-Id", "je-me-fais-passer-pour-un-autre");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/agents")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("alice", "mauvais")]
+    [InlineData("inconnu", "mot-de-passe-alice")]
+    public async Task Wrong_credentials_are_refused_with_the_same_message(string user, string password)
+    {
+        var response = await Login(LocalClient(), user, password);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("Identifiant ou mot de passe incorrect", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task After_login_the_user_can_chat_and_logout_ends_the_session()
+    {
+        var client = LocalClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(client, "ALICE", "mot-de-passe-alice")).StatusCode);
+
+        var me = await client.GetFromJsonAsync<JsonElement>("/me");
+        Assert.Equal("alice", me.GetProperty("userId").GetString()); // identifiant tel que déclaré, casse comprise
+        Assert.Equal("Local", me.GetProperty("authMode").GetString());
+        Assert.False(me.GetProperty("isAdmin").GetBoolean());
+
+        var chat = await client.PostAsJsonAsync("/agents/sav-produit/chat", new { message = "Prix de la bouilloire ?" });
+        Assert.Equal(HttpStatusCode.OK, chat.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/finops/usage")).StatusCode);
+
+        await client.PostAsync("/auth/logout", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_declared_admin_sees_the_cost_dashboard()
+    {
+        var client = LocalClient(admin: "alice");
+        await Login(client, "alice", "mot-de-passe-alice");
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/finops/usage")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Repeated_login_attempts_are_slowed_down()
+    {
+        var client = LocalClient();
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 11; i++) statuses.Add((await Login(client, "alice", "mauvais")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
+    }
+
+    [Fact]
+    public void Local_mode_without_accounts_refuses_to_start()
+    {
+        var ex = Assert.ThrowsAny<Exception>(() => factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:AgentsPath", CoreTests.AgentsRoot);
+            b.UseSetting("Auth:Mode", "Local");
+        }).CreateClient());
+        Assert.Contains("Auth:Users", ex.ToString());
+    }
+}
